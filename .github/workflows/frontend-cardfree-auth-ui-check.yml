@@ -1,0 +1,44 @@
+name: Finance Toolkit Frontend OAuth UI checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  frontend-auth-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check frontend HTML and inline JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Scripts(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.active=False; self.current=[]; self.items=[]
+              def handle_starttag(self, tag, attrs):
+                  if tag == 'script': self.active=True; self.current=[]
+              def handle_endtag(self, tag):
+                  if tag == 'script' and self.active:
+                      self.items.append(''.join(self.current)); self.active=False
+              def handle_data(self, data):
+                  if self.active: self.current.append(data)
+          p=Scripts(); p.feed(Path('finance_candidate_live.html').read_text())
+          for i,src in enumerate(p.items):
+              Path(f'/tmp/inline-{i}.js').write_text(src)
+          print(f'Extracted {len(p.items)} inline script(s)')
+          PY
+          for f in /tmp/inline-*.js; do node --check "$f"; done
+      - name: Confirm auth UI hooks and preserved finance workflow markers
+        run: |
+          grep -q 'Sign in with Google' finance_candidate_live.html
+          grep -q '/api/me' finance_candidate_live.html
+          grep -q 'financeMvpRecords' finance_candidate_live.html
+          grep -q 'Import CSV' finance_candidate_live.html
+          grep -q 'Export CSV' finance_candidate_live.html
