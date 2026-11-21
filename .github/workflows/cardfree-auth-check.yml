@@ -1,0 +1,46 @@
+name: Card-free OAuth authentication checks
+on:
+  push:
+    branches: [cardfree-google-oauth-auth-phase1]
+    paths:
+      - cloudflare/worker.js
+      - cloudflare/google-auth.js
+      - cloudflare/google-auth.test.js
+      - cloudflare/schema.sql
+      - .github/workflows/cardfree-auth-check.yml
+  pull_request:
+    paths:
+      - cloudflare/worker.js
+      - cloudflare/google-auth.js
+      - cloudflare/google-auth.test.js
+      - cloudflare/schema.sql
+      - .github/workflows/cardfree-auth-check.yml
+jobs:
+  auth-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax-check Worker and auth module
+        run: |
+          node --check cloudflare/worker.js
+          node --check cloudflare/google-auth.js
+      - name: Run OAuth security unit tests
+        run: node --test cloudflare/google-auth.test.js
+      - name: Validate D1 schema and session table
+        run: |
+          python3 - <<'PY'
+          import sqlite3, pathlib
+          db=sqlite3.connect(':memory:')
+          db.executescript(pathlib.Path('cloudflare/schema.sql').read_text())
+          tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          expected={'tenants','user_roles','invoices','audit_events','finance_sessions'}
+          assert expected <= tables, f"missing tables: {expected-tables}"
+          db.execute("INSERT INTO tenants(id,name) VALUES ('preview','Preview tenant')")
+          db.execute("INSERT INTO user_roles(email,tenant_id,role) VALUES ('analyst@example.com','preview','viewer')")
+          db.execute("INSERT INTO finance_sessions(id_hash,email,csrf_token,expires_at) VALUES ('hash','analyst@example.com','csrf',datetime('now','+8 hours'))")
+          assert db.execute("SELECT COUNT(*) FROM finance_sessions").fetchone()[0] == 1
+          print('Schema/session validation passed')
+          PY

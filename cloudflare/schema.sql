@@ -1,5 +1,5 @@
 -- Finance Operations Toolkit: D1 starter schema.
--- Apply only after creating a Cloudflare D1 database. This is a scaffold; no live data migration.
+-- Apply only after creating a Cloudflare D1 database. No live data migration.
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS tenants (
@@ -49,5 +49,14 @@ CREATE TABLE IF NOT EXISTS audit_events (
   FOREIGN KEY (tenant_id) REFERENCES tenants(id)
 );
 
+-- Hashed opaque sessions: raw cookie IDs are never persisted.
+CREATE TABLE IF NOT EXISTS finance_sessions (
+  id_hash TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  csrf_token TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_email_expiry ON finance_sessions(email, expires_at);
 CREATE INDEX IF NOT EXISTS idx_invoices_tenant_due ON invoices(tenant_id, due_date);
 CREATE INDEX IF NOT EXISTS idx_audit_tenant_created ON audit_events(tenant_id, created_at);
