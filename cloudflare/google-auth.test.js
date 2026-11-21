@@ -45,7 +45,7 @@ test("rejects unverified email", async () => {
 test("rejects signature tampering", async () => {
   const jwt = await token();
   const parts = jwt.split(".");
-  parts[1] = b64({ iss: "https://accounts.google.com", aud: clientId, sub: "changed", email: "analyst@example.com", email_verified: true, nonce, exp: Math.floor(Date.now()/1000)+300 });
+  parts[1] = b64({ iss: "https://accounts.google.com", aud: clientId, sub: "changed", email: "analyst@example.com", email_verified: true, nonce, iat: Math.floor(Date.now()/1000), exp: Math.floor(Date.now()/1000)+300 });
   await assert.rejects(() => verifyGoogleIdToken(parts.join("."), env, nonce, fetcher), /ID_TOKEN_SIGNATURE_INVALID/);
 });
 test("signed OAuth state verifies and is time bounded", async () => {
