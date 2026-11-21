@@ -10,8 +10,9 @@ database_id = "REPLACE_WITH_D1_DATABASE_ID"
 [vars]
 GOOGLE_CLIENT_ID = "REPLACE_WITH_GOOGLE_OAUTH_CLIENT_ID"
 OAUTH_REDIRECT_URI = "REPLACE_WITH_DEPLOYED_WORKER_CALLBACK_URL"
+APP_ORIGIN = "https://regtechnexusai.com"
 ALLOWED_ORIGIN = "https://regtechnexusai.com,https://www.regtechnexusai.com"
 
-# Store secrets using Worker secrets, never commit values:
-# npx wrangler secret put GOOGLE_CLIENT_SECRET
-# npx wrangler secret put SESSION_SIGNING_KEY
+# Store secrets in Cloudflare Worker Secrets; never commit values:
+# GOOGLE_CLIENT_SECRET
+# SESSION_SIGNING_KEY (at least 32 random bytes)
