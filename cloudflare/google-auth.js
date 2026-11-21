@@ -70,7 +70,7 @@ export async function verifyOAuthState(value, secret, nowSeconds = Math.floor(Da
   return payload;
 }
 export async function startGoogleOAuth(request, env) {
-  if (!env.GOOGLE_CLIENT_ID || !env.SESSION_SIGNING_KEY || env.SESSION_SIGNING_KEY.length < 32 || !env.OAUTH_REDIRECT_URI) return error(503, "OAUTH_CONFIGURATION_MISSING");
+  if (!env.GOOGLE_CLIENT_ID || !env.SESSION_SIGNING_KEY || env.SESSION_SIGNING_KEY.length < 32 || !env.OAUTH_REDIRECT_URI || !env.APP_ORIGIN) return error(503, "OAUTH_CONFIGURATION_MISSING");
   const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const nonce = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(48)));
@@ -124,9 +124,9 @@ async function hash(value) {
   return base64url(await crypto.subtle.digest("SHA-256", enc.encode(value)));
 }
 export async function googleOAuthCallback(request, env, db, fetcher = fetch) {
-  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.SESSION_SIGNING_KEY || env.SESSION_SIGNING_KEY.length < 32 || !env.OAUTH_REDIRECT_URI || !db?.prepare) return error(503, "OAUTH_CONFIGURATION_MISSING");
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.SESSION_SIGNING_KEY || env.SESSION_SIGNING_KEY.length < 32 || !env.OAUTH_REDIRECT_URI || !env.APP_ORIGIN || !db?.prepare) return error(503, "OAUTH_CONFIGURATION_MISSING");
   const url = new URL(request.url);
-  if (url.searchParams.get("error")) return redirect("/", { "set-cookie": cookie("finance_oauth_state", "", 0) });
+  if (url.searchParams.get("error")) return redirect(env.APP_ORIGIN, { "set-cookie": cookie("finance_oauth_state", "", 0) });
   const signedState = cookieValue(request, "finance_oauth_state");
   const statePayload = await verifyOAuthState(signedState, env.SESSION_SIGNING_KEY);
   const code = url.searchParams.get("code");
@@ -156,7 +156,7 @@ export async function googleOAuthCallback(request, env, db, fetcher = fetch) {
   await db.prepare("INSERT INTO finance_sessions (id_hash, email, csrf_token, expires_at) VALUES (?, ?, ?, datetime('now', '+8 hours'))").bind(idHash, identity.email, csrfToken).run();
   const sessionCookie = cookie("__Host-finance-session", sessionId, 28800);
   const clearState = cookie("finance_oauth_state", "", 0);
-  return redirect("/", { "set-cookie": [sessionCookie, clearState] });
+  return redirect(env.APP_ORIGIN, { "set-cookie": [sessionCookie, clearState] });
 }
 export async function authenticateFinanceSession(request, db) {
   const sessionId = cookieValue(request, "__Host-finance-session");
