@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS user_roles (
 );
 
 CREATE TABLE IF NOT EXISTS invoices (
-  id TEXT PRIMARY PRIMARY KEY,
+  id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,
   invoice_number TEXT NOT NULL,
   customer TEXT NOT NULL,
