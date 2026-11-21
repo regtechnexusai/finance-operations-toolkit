@@ -1,0 +1,6 @@
+# Wrangler local state and environment secrets
+.dev.vars
+.env
+.env.*
+!.env.example
+.wrangler/
