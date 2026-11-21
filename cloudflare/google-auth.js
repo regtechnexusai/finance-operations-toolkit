@@ -28,7 +28,12 @@ function cookie(name, value, maxAge) {
   return `${name}=${value}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`;
 }
 function redirect(url, headers = {}) {
-  return new Response(null, { status: 302, headers: { location: url, ...headers } });
+  const responseHeaders = new Headers({ location: url, "cache-control": "no-store" });
+  for (const [key, value] of Object.entries(headers)) {
+    if (Array.isArray(value)) value.forEach(item => responseHeaders.append(key, item));
+    else responseHeaders.set(key, value);
+  }
+  return new Response(null, { status: 302, headers: responseHeaders });
 }
 function error(status, code) {
   return new Response(JSON.stringify({ error: code }), {
@@ -82,7 +87,7 @@ export async function startGoogleOAuth(request, env) {
     code_challenge_method: "S256",
     prompt: "select_account"
   }).toString();
-  return redirect(authUrl.toString(), { "set-cookie": cookie("finance_oauth_state", signedState, 600), "cache-control": "no-store" });
+  return redirect(authUrl.toString(), { "set-cookie": cookie("finance_oauth_state", signedState, 600) });
 }
 async function loadGoogleJwks(fetcher = fetch) {
   if (jwksCache.keys && jwksCache.expiresAt > Date.now()) return jwksCache.keys;
@@ -102,7 +107,8 @@ export async function verifyGoogleIdToken(token, env, expectedNonce, fetcher = f
   const claims = decodeJsonPart(parts[1]);
   if (header.alg !== "RS256" || typeof header.kid !== "string") throw new Error("ID_TOKEN_ALGORITHM_REJECTED");
   const issuers = ["https://accounts.google.com", "accounts.google.com"];
-  if (!issuers.includes(claims.iss) || claims.aud !== env.GOOGLE_CLIENT_ID || claims.nonce !== expectedNonce) throw new Error("ID_TOKEN_CLAIMS_INVALID");
+  const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  if (!issuers.includes(claims.iss) || !audiences.includes(env.GOOGLE_CLIENT_ID) || claims.nonce !== expectedNonce) throw new Error("ID_TOKEN_CLAIMS_INVALID");
   if (!Number.isFinite(claims.exp) || claims.exp <= nowSeconds || (claims.iat && claims.iat > nowSeconds + 60)) throw new Error("ID_TOKEN_EXPIRED_OR_INVALID");
   if (claims.email_verified !== true || typeof claims.email !== "string" || !claims.email.trim()) throw new Error("EMAIL_NOT_VERIFIED");
   const keys = await loadGoogleJwks(fetcher);
@@ -149,7 +155,7 @@ export async function googleOAuthCallback(request, env, db, fetcher = fetch) {
   await db.prepare("INSERT INTO finance_sessions (id_hash, email, csrf_token, expires_at) VALUES (?, ?, ?, datetime('now', '+8 hours'))").bind(idHash, identity.email, csrfToken).run();
   const sessionCookie = cookie("__Host-finance-session", sessionId, 28800);
   const clearState = cookie("finance_oauth_state", "", 0);
-  return redirect("/", { "set-cookie": [sessionCookie, clearState], "cache-control": "no-store" });
+  return redirect("/", { "set-cookie": [sessionCookie, clearState] });
 }
 export async function authenticateFinanceSession(request, db) {
   const sessionId = cookieValue(request, "__Host-finance-session");
