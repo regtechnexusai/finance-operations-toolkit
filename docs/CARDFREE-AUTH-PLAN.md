@@ -1,32 +1,37 @@
-# Card-free authentication plan — Finance Operations Toolkit
+# Card-free authentication — Finance Operations Toolkit
 
-## Objective
-Keep the Finance Operations Toolkit deployment on free-tier services and avoid adding a payment-card authorization during Cloudflare Zero Trust onboarding.
+## Decision
+Use a Google OpenID Connect authorization-code flow with PKCE and server-side sessions as the card-free authentication candidate. Cloudflare Zero Trust/Access onboarding is not required for this route. This does **not** guarantee that all Cloudflare services or future usage remain free.
 
-## Proposed architecture (not yet deployed)
-- Static frontend: existing GitHub Pages candidate.
-- API: Cloudflare Worker on Workers Free, subject to current limits.
-- Database: Cloudflare D1 on its Free plan, subject to current limits.
-- Authentication alternative: Google OAuth 2.0/OpenID Connect implemented server-side in the Worker. OAuth client configuration is user-owned in Google Cloud Console; client secret stored as a Worker secret and never committed.
-- Authorization: Worker validates OIDC ID token signature, issuer, audience, expiry, nonce/state and email verification; then checks allow-listed email/tenant/role in D1.
-- Session: secure, HttpOnly, SameSite cookie with bounded expiry and CSRF protections; no bearer token stored in localStorage.
-- Tenant isolation: every query includes tenant ID from server-side role assignment, not an untrusted client claim alone.
+## Implemented on branch `cardfree-google-oauth-auth-phase1`
+- `/auth/google/start`: redirects to Google with state, nonce and PKCE S256.
+- `/auth/google/callback`: validates state, exchanges code, verifies Google ID-token signature and claims, requires a verified email, then checks active email-to-tenant role assignments before session creation.
+- Sessions: random opaque cookie ID; SHA-256 hash only stored in D1; eight-hour expiry; HttpOnly, Secure, SameSite=Lax, host-only cookie.
+- `/api/me`: exposes provisioned tenant assignments and a CSRF token for the session.
+- `/auth/logout`: POST-only; requires session and CSRF header; revokes the server-side session.
+- API routes: require session; invoice reads are tenant-scoped to active server-side role assignments.
+- CORS: exact origin allow-list; credentials allowed only for listed origins.
+- Secrets: `GOOGLE_CLIENT_SECRET` and `SESSION_SIGNING_KEY` are Worker secrets, never repository files.
+- D1: adds hashed server-side session table. Existing invoice, role and audit tables are retained.
 
-## Important constraints
-- This route avoids the Cloudflare Zero Trust onboarding flow currently requesting card details; it does not guarantee all setup or future usage will remain free.
-- Cloudflare Access scaffold remains as an optional gateway path but is not the selected card-free route.
-- Do not load real financial records until security tests, backup/restore, and review are complete.
-- The static app is still browser-local and is not connected to Worker/D1. Authentication/API integration remains an implementation and deployment gate.
+## Required configuration (not yet set)
+1. Create a Google OAuth Web client in Google Cloud Console.
+2. Set `GOOGLE_CLIENT_ID` as a Worker variable.
+3. Set the exact callback URI `https://<worker-host>/auth/google/callback` as `OAUTH_REDIRECT_URI` and add it to the Google client allow-list.
+4. Set Worker secret `GOOGLE_CLIENT_SECRET`.
+5. Generate a high-entropy random `SESSION_SIGNING_KEY` of at least 32 bytes and set it as a Worker secret.
+6. Confirm the app origin(s) in `ALLOWED_ORIGIN`.
+7. Apply the D1 schema only to the **new/empty preview database**. Do not run migrations against production data.
 
-## Setup sequence
-1. Create a Google OAuth client in Google Cloud Console for a Web application; configure the exact Worker callback URL after Worker deployment.
-2. Store OAuth client ID as a Worker variable and client secret using Worker secrets. Never commit secrets.
-3. Implement OAuth start/callback/logout routes with PKCE, state, nonce, token exchange and ID-token verification.
-4. Add session-cookie middleware, CSRF protection, and allow-list/role lookup.
-5. Deploy Worker and D1 schema using free-tier resources.
-6. Integrate frontend login/logout and API requests; authenticated pilot mode must not depend on browser-local records.
-7. Test unauthenticated access, invalid token, unverified email, unauthorized email, role restrictions, CSRF, session expiry, and cross-tenant isolation.
-8. Confirm usage limits and billing settings in Cloudflare dashboard before launch.
+## Frontend integration is still pending
+The current static MVP uses browser-local storage. This branch adds Worker authentication endpoints and protects the API scaffold, but it does not change the static UI, migrate local records, or implement authenticated invoice write endpoints. A login UI and frontend/API integration must be completed and tested before pilot use.
 
-## Status
-Design decision and checklist only. OAuth/session code is not implemented, Cloudflare resources have not been provisioned, and login is not active.
+## Security/acceptance gates
+- Verify Google ID-token signature, issuer, audience, expiry, nonce, and `email_verified`.
+- Reject missing, malformed, invalid-state, replayed/expired state, bad PKCE exchange, and unverified identities.
+- Deny valid identities not explicitly provisioned in D1.
+- Confirm session cookie flags and session expiry/revocation.
+- Require CSRF token for state-changing routes (logout is currently the only POST route).
+- Test cross-tenant invoice access, no-session access, CORS origins, and audit writes.
+- Do not store or import real financial/customer data during preview testing.
+- No deployment or production changes from this branch. Preview and security QA must pass first.
