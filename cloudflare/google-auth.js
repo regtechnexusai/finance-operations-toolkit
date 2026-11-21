@@ -3,6 +3,7 @@ const dec = new TextDecoder();
 const jwksCache = { keys: null, expiresAt: 0 };
 
 function base64url(bytes) {
+  bytes = new Uint8Array(bytes);
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
@@ -69,7 +70,7 @@ export async function verifyOAuthState(value, secret, nowSeconds = Math.floor(Da
   return payload;
 }
 export async function startGoogleOAuth(request, env) {
-  if (!env.GOOGLE_CLIENT_ID || !env.SESSION_SIGNING_KEY || !env.OAUTH_REDIRECT_URI) return error(503, "OAUTH_CONFIGURATION_MISSING");
+  if (!env.GOOGLE_CLIENT_ID || !env.SESSION_SIGNING_KEY || env.SESSION_SIGNING_KEY.length < 32 || !env.OAUTH_REDIRECT_URI) return error(503, "OAUTH_CONFIGURATION_MISSING");
   const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const nonce = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(48)));
@@ -108,8 +109,8 @@ export async function verifyGoogleIdToken(token, env, expectedNonce, fetcher = f
   if (header.alg !== "RS256" || typeof header.kid !== "string") throw new Error("ID_TOKEN_ALGORITHM_REJECTED");
   const issuers = ["https://accounts.google.com", "accounts.google.com"];
   const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (!issuers.includes(claims.iss) || !audiences.includes(env.GOOGLE_CLIENT_ID) || claims.nonce !== expectedNonce) throw new Error("ID_TOKEN_CLAIMS_INVALID");
-  if (!Number.isFinite(claims.exp) || claims.exp <= nowSeconds || (claims.iat && claims.iat > nowSeconds + 60)) throw new Error("ID_TOKEN_EXPIRED_OR_INVALID");
+  if (!issuers.includes(claims.iss) || !audiences.includes(env.GOOGLE_CLIENT_ID) || claims.nonce !== expectedNonce || typeof claims.sub !== "string" || !claims.sub) throw new Error("ID_TOKEN_CLAIMS_INVALID");
+  if (!Number.isFinite(claims.exp) || claims.exp <= nowSeconds || !Number.isFinite(claims.iat) || claims.iat > nowSeconds + 60 || claims.iat >= claims.exp) throw new Error("ID_TOKEN_EXPIRED_OR_INVALID");
   if (claims.email_verified !== true || typeof claims.email !== "string" || !claims.email.trim()) throw new Error("EMAIL_NOT_VERIFIED");
   const keys = await loadGoogleJwks(fetcher);
   const jwk = keys.find(key => key.kid === header.kid && key.kty === "RSA" && (!key.use || key.use === "sig"));
@@ -123,7 +124,7 @@ async function hash(value) {
   return base64url(await crypto.subtle.digest("SHA-256", enc.encode(value)));
 }
 export async function googleOAuthCallback(request, env, db, fetcher = fetch) {
-  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.SESSION_SIGNING_KEY || !env.OAUTH_REDIRECT_URI || !db?.prepare) return error(503, "OAUTH_CONFIGURATION_MISSING");
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.SESSION_SIGNING_KEY || env.SESSION_SIGNING_KEY.length < 32 || !env.OAUTH_REDIRECT_URI || !db?.prepare) return error(503, "OAUTH_CONFIGURATION_MISSING");
   const url = new URL(request.url);
   if (url.searchParams.get("error")) return redirect("/", { "set-cookie": cookie("finance_oauth_state", "", 0) });
   const signedState = cookieValue(request, "finance_oauth_state");
