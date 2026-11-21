@@ -1,0 +1,20 @@
+name: Collection priority QA
+on:
+  push:
+    branches: [main, collections-prioritization-cardfree-auth]
+    paths:
+      - finance_candidate_live.html
+      - scripts/collections-priority-qa.py
+      - .github/workflows/collections-priority-qa.yml
+  pull_request:
+    paths:
+      - finance_candidate_live.html
+      - scripts/collections-priority-qa.py
+      - .github/workflows/collections-priority-qa.yml
+jobs:
+  priority-ui-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run collection priority smoke checks
+        run: python3 scripts/collections-priority-qa.py
