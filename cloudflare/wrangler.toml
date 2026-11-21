@@ -5,14 +5,31 @@ compatibility_date = "2026-11-21"
 [[d1_databases]]
 binding = "DB"
 database_name = "finance-operations-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "REPLACE_WITH_PRODUCTION_D1_DATABASE_ID"
 
 [vars]
 GOOGLE_CLIENT_ID = "REPLACE_WITH_GOOGLE_OAUTH_CLIENT_ID"
-OAUTH_REDIRECT_URI = "REPLACE_WITH_DEPLOYED_WORKER_CALLBACK_URL"
+OAUTH_REDIRECT_URI = "REPLACE_WITH_PRODUCTION_CALLBACK_URL"
 APP_ORIGIN = "https://regtechnexusai.com"
 ALLOWED_ORIGIN = "https://regtechnexusai.com,https://www.regtechnexusai.com"
 
-# Store secrets in Cloudflare Worker Secrets; never commit values:
+# Preview is deliberately isolated. Create a separate empty D1 database and
+# replace the placeholder before deploying this environment.
+[env.preview]
+name = "finance-operations-api-preview"
+
+[env.preview.vars]
+GOOGLE_CLIENT_ID = "REPLACE_WITH_PREVIEW_GOOGLE_OAUTH_CLIENT_ID"
+OAUTH_REDIRECT_URI = "REPLACE_WITH_PREVIEW_WORKER_CALLBACK_URL"
+APP_ORIGIN = "https://regtechnexusai.com"
+ALLOWED_ORIGIN = "https://regtechnexusai.com,https://www.regtechnexusai.com"
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "finance-operations-preview-db"
+database_id = "REPLACE_WITH_PREVIEW_D1_DATABASE_ID"
+
+# Production secrets and preview secrets must be set separately:
 # GOOGLE_CLIENT_SECRET
-# SESSION_SIGNING_KEY (at least 32 random bytes)
+# SESSION_SIGNING_KEY (>=32 random bytes)
+# Use wrangler secret put ... --env preview for preview only.
