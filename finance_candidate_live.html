@@ -10,6 +10,10 @@
 </style></head>
 <body>
 <header><h1>Finance Operations Toolkit</h1><p>Accounts Receivable • Billing • Collections • Reconciliation | Expert-review MVP</p></header>
+<section id="authGate" class="panel" style="max-width:720px;margin:24px auto;padding:22px">
+<h2>Preview access</h2><p id="authStatus" class="footnote">Authentication is not configured for this preview yet.</p>
+<div id="authActions"><button id="googleLoginBtn">Sign in with Google</button><button id="authLogoutBtn" class="secondary hidden">Sign out</button></div>
+<p class="footnote">Card-free sign-in uses Google OAuth. In preview, the API host must be configured before login is enabled. Finance records remain stored in this browser only; authentication does not sync or back up invoices.</section>
 <main class="wrap">
 <div class="toolbar"><label for="asof">Ageing as of</label><input id="asof" type="date"><button id="addBtn">+ Add invoice</button><button class="secondary" id="importBtn">Import CSV</button><input type="file" id="csvFile" accept=".csv,text/csv" hidden><button class="secondary" id="exportBtn">Export CSV</button><button class="secondary" id="resetBtn">Reset sample data</button></div>
 <section class="cards" id="kpis"></section><section class="panel" id="integrityPanel" aria-live="polite"><strong>Data integrity check:</strong> <span id="integrityStatus">Checking…</span></section>
@@ -20,6 +24,34 @@
 <div class="review"><strong>Prototype disclaimer:</strong> This MVP is for workflow demonstration and expert review. It is not accounting software, does not validate tax/accounting treatment, and has not undergone security or financial-control assurance. Sample data is fictional. Data is stored only in this browser's local storage. Storage can be cleared or unavailable; export backups regularly.</div>
 </main>
 <div class="modal hidden" id="modal"><div class="modalbox"><h2 style="margin-top:0">Add invoice</h2><form id="invoiceForm"><div class="formgrid"><label>Invoice number<input name="invoice" required></label><label>Customer<input name="customer" required></label><label>Invoice date<input name="invoiceDate" type="date" required></label><label>Due date<input name="dueDate" type="date" required></label><label>Invoice amount<input name="amount" type="number" min="0" step="0.01" required></label><label>Amount paid<input name="paid" type="number" min="0" step="0.01" value="0"></label><label>Collection status<select name="status"><option>Not contacted</option><option>Contacted</option><option>Promise to pay</option><option>Disputed</option><option>Escalated</option><option>Paid</option></select></label><label>Next follow-up<input name="followup" type="date"></label><label class="full">Notes<textarea name="notes" rows="2"></textarea></label></div><div class="modalactions"><button type="button" class="secondary" id="cancelBtn">Cancel</button><button type="submit">Save invoice</button></div></form></div></div>
+<script>
+/* Phase 2 preview auth UI. Leave API base blank until the same-site Worker host is configured. */
+const FINANCE_API_BASE = ""; // e.g. "https://api.regtechnexusai.com"
+const authGate = document.getElementById("authGate");
+const authStatus = document.getElementById("authStatus");
+const loginBtn = document.getElementById("googleLoginBtn");
+const logoutBtn = document.getElementById("authLogoutBtn");
+const financeMain = document.querySelector("main.wrap");
+let financeAuth = null;
+function authText(message){authStatus.textContent=message;}
+function authShowMain(visible){financeMain.style.display=visible?"":"none";}
+async function checkFinanceSession(){
+ if(!FINANCE_API_BASE){authShowMain(true);authText("Preview demo mode — Worker API is not configured. Local sample workflow remains available.");return;}
+ authShowMain(false);
+ loginBtn.disabled=true;
+ try{
+  const response=await fetch(FINANCE_API_BASE.replace(/\/$/,"")+"/api/me",{credentials:"include",cache:"no-store"});
+  if(!response.ok){financeAuth=null;loginBtn.disabled=false;loginBtn.classList.remove("hidden");logoutBtn.classList.add("hidden");authText("Please sign in with an authorized Google account.");return;}
+  financeAuth=await response.json();
+  loginBtn.classList.add("hidden");logoutBtn.classList.remove("hidden");
+  authText("Signed in as "+financeAuth.email+". Invoice records are still browser-local in this preview.");
+  authShowMain(true);
+ }catch(e){authText("Unable to reach the preview authentication service. The toolkit is locked until connectivity is restored.");loginBtn.disabled=false;}
+}
+loginBtn.onclick=()=>{if(!FINANCE_API_BASE){authText("OAuth preview is not enabled yet. Configure the Worker API host first.");return;}location.href=FINANCE_API_BASE.replace(/\/$/,"")+"/auth/google/start";};
+logoutBtn.onclick=async()=>{if(!FINANCE_API_BASE||!financeAuth)return;try{await fetch(FINANCE_API_BASE.replace(/\/$/,"")+"/auth/logout",{method:"POST",credentials:"include",headers:{"content-type":"application/json","x-csrf-token":financeAuth.csrfToken}});}finally{financeAuth=null;authShowMain(false);loginBtn.classList.remove("hidden");logoutBtn.classList.add("hidden");authText("Signed out. Sign in again to access the preview.");}};
+checkFinanceSession();
+</script>
 <script>
 const sample=[
 {invoice:'INV-1001',customer:'Northstar Trading',invoiceDate:'2026-10-12',dueDate:'2026-10-26',amount:12500,paid:5000,status:'Contacted',followup:'2026-11-22',notes:'Partial payment received; confirm balance.'},
