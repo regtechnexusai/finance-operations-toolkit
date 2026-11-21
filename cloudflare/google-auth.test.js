@@ -62,7 +62,7 @@ test("rejects tampered OAuth state signature", async () => {
   assert.equal(await verifyOAuthState(parts.join("."), env.SESSION_SIGNING_KEY), null);
 });
 test("OAuth start uses state cookie, nonce, and PKCE challenge", async () => {
-  const response = await startGoogleOAuth(new Request("https://finance-api.example/auth/google/start"), { ...env, OAUTH_REDIRECT_URI: "https://finance-api.example/auth/google/callback" });
+  const response = await startGoogleOAuth(new Request("https://finance-api.example/auth/google/start"), { ...env, OAUTH_REDIRECT_URI: "https://finance-api.example/auth/google/callback", APP_ORIGIN: "https://regtechnexusai.com" });
   assert.equal(response.status, 302);
   assert.match(response.headers.get("set-cookie"), /finance_oauth_state=.*HttpOnly.*Secure.*SameSite=Lax/);
   const target = new URL(response.headers.get("location"));
