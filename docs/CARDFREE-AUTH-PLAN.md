@@ -17,11 +17,12 @@ Use a Google OpenID Connect authorization-code flow with PKCE and server-side se
 ## Required configuration (not yet set)
 1. Create a Google OAuth Web client in Google Cloud Console.
 2. Set `GOOGLE_CLIENT_ID` as a Worker variable.
-3. Set the exact callback URI `https://<worker-host>/auth/google/callback` as `OAUTH_REDIRECT_URI` and add it to the Google client allow-list.
-4. Set Worker secret `GOOGLE_CLIENT_SECRET`.
-5. Generate a high-entropy random `SESSION_SIGNING_KEY` of at least 32 bytes and set it as a Worker secret.
-6. Confirm the app origin(s) in `ALLOWED_ORIGIN`.
-7. Apply the D1 schema only to the **new/empty preview database**. Do not run migrations against production data.
+3. Set `APP_ORIGIN=https://regtechnexusai.com` (the existing front-end origin); callback success redirects there. Use a Worker hostname on the same site (prefer a custom `api.regtechnexusai.com` domain) so the host-only Secure session cookie can be sent by credentialed same-site requests.
+4. Set the exact callback URI `https://<worker-host>/auth/google/callback` as `OAUTH_REDIRECT_URI` and add it to the Google client allow-list.
+5. Set Worker secret `GOOGLE_CLIENT_SECRET`.
+6. Generate a high-entropy random `SESSION_SIGNING_KEY` of at least 32 bytes and set it as a Worker secret.
+7. Confirm the app origin(s) in `ALLOWED_ORIGIN`.
+8. Apply the D1 schema only to the **new/empty preview database**. Do not run migrations against production data.
 
 ## Frontend integration is still pending
 The current static MVP uses browser-local storage. This branch adds Worker authentication endpoints and protects the API scaffold, but it does not change the static UI, migrate local records, or implement authenticated invoice write endpoints. A login UI and frontend/API integration must be completed and tested before pilot use.
