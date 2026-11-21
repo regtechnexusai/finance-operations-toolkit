@@ -1,0 +1,33 @@
+name: Card-free OAuth preview configuration checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  preview-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Wrangler TOML preview isolation
+        run: |
+          python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+          cfg=tomllib.loads(Path('cloudflare/wrangler.toml').read_text())
+          p=cfg.get('env',{}).get('preview',{})
+          assert p.get('name') == 'finance-operations-api-preview'
+          ds=p.get('d1_databases',[])
+          assert len(ds)==1 and ds[0].get('binding')=='DB'
+          assert ds[0].get('database_name')=='finance-operations-preview-db'
+          assert ds[0].get('database_id')=='REPLACE_WITH_PREVIEW_D1_DATABASE_ID'
+          assert 'REPLACE_WITH_PRODUCTION_D1_DATABASE_ID' in cfg['d1_databases'][0]['database_id']
+          assert 'REPLACE_WITH_PREVIEW_WORKER_CALLBACK_URL' in p['vars']['OAUTH_REDIRECT_URI']
+          print('Preview env exists, isolated D1 binding and placeholder-only config verified.')
+          PY
+      - name: Verify setup guide contains production hold
+        run: |
+          grep -q 'Production deployment is explicitly out of scope and remains HOLD' docs/CARDFREE-OAUTH-PREVIEW-SETUP.md
+          grep -q 'Dashboard-first setup' docs/CARDFREE-OAUTH-PREVIEW-SETUP.md
