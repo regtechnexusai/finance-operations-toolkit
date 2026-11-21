@@ -1,0 +1,12 @@
+name = "finance-operations-api"
+main = "worker.js"
+compatibility_date = "2026-11-21"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "finance-operations-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[vars]
+ACCESS_TEAM_DOMAIN = "REPLACE_WITH_TEAM.cloudflareaccess.com"
+ACCESS_AUD = "REPLACE_WITH_ACCESS_APPLICATION_AUD_TAG"
