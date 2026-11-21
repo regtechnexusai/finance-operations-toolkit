@@ -8,5 +8,10 @@ database_name = "finance-operations-db"
 database_id = "REPLACE_WITH_D1_DATABASE_ID"
 
 [vars]
-ACCESS_TEAM_DOMAIN = "REPLACE_WITH_TEAM.cloudflareaccess.com"
-ACCESS_AUD = "REPLACE_WITH_ACCESS_APPLICATION_AUD_TAG"
+GOOGLE_CLIENT_ID = "REPLACE_WITH_GOOGLE_OAUTH_CLIENT_ID"
+OAUTH_REDIRECT_URI = "REPLACE_WITH_DEPLOYED_WORKER_CALLBACK_URL"
+ALLOWED_ORIGIN = "https://regtechnexusai.com,https://www.regtechnexusai.com"
+
+# Store secrets using Worker secrets, never commit values:
+# npx wrangler secret put GOOGLE_CLIENT_SECRET
+# npx wrangler secret put SESSION_SIGNING_KEY
