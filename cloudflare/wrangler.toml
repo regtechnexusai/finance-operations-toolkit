@@ -27,7 +27,7 @@ ALLOWED_ORIGIN = "https://finance-preview.regtechnexusai.com"
 [[env.preview.d1_databases]]
 binding = "DB"
 database_name = "finance-operations-preview-db"
-database_id = "REPLACE_WITH_PREVIEW_D1_DATABASE_ID"
+database_id = "2e16e3a0-59a1-46cc-ab7d-e35488b59f91"
 
 # Production and preview secrets must be set independently in Cloudflare.
 # GOOGLE_CLIENT_SECRET
