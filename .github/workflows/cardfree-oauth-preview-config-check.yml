@@ -63,4 +63,4 @@ jobs:
         run: |
           grep -q 'Production deployment remains **HOLD**' docs/CARDFREE-OAUTH-PREVIEW-SETUP.md
           grep -q 'finance-preview.regtechnexusai.com' docs/CARDFREE-OAUTH-PREVIEW-SETUP.md
-          grep -q 'Dashboard-first' docs/CARDFREE-OAUTH-PREVIEW-SETUP.md
+          grep -q 'Cloudflare Dashboard' docs/CARDFREE-OAUTH-PREVIEW-SETUP.md
