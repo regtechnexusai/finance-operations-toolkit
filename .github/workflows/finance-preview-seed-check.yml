@@ -1,0 +1,65 @@
+name: Finance preview D1 fixture validation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - cloudflare/schema.sql
+      - cloudflare/preview-seed.sql
+      - .github/workflows/finance-preview-seed-check.yml
+  push:
+    branches: [main]
+    paths:
+      - cloudflare/schema.sql
+      - cloudflare/preview-seed.sql
+      - .github/workflows/finance-preview-seed-check.yml
+permissions:
+  contents: read
+jobs:
+  fixture-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate schema, synthetic seed, isolation, idempotency, and constraints
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          from pathlib import Path
+
+          db = sqlite3.connect(":memory:")
+          db.executescript(Path("cloudflare/schema.sql").read_text())
+          seed = Path("cloudflare/preview-seed.sql").read_text()
+          db.executescript(seed)
+          db.executescript(seed)  # idempotency
+
+          assert db.execute("SELECT COUNT(*) FROM tenants").fetchone()[0] == 2
+          assert db.execute("SELECT COUNT(*) FROM invoices").fetchone()[0] == 3
+          role = db.execute("SELECT email, tenant_id, role, active FROM user_roles").fetchone()
+          assert role == ("REPLACE_WITH_TEST_GOOGLE_EMAIL", "qa-preview-tenant-a", "viewer", 1)
+          tenant_a = db.execute("SELECT COUNT(*) FROM invoices WHERE tenant_id = 'qa-preview-tenant-a'").fetchone()[0]
+          tenant_b = db.execute("SELECT COUNT(*) FROM invoices WHERE tenant_id = 'qa-preview-tenant-b'").fetchone()[0]
+          assert (tenant_a, tenant_b) == (2, 1)
+          assert db.execute("SELECT COUNT(*) FROM user_roles WHERE tenant_id = 'qa-preview-tenant-b'").fetchone()[0] == 0
+          outstanding = db.execute("SELECT SUM(amount_minor-paid_minor) FROM invoices WHERE tenant_id = 'qa-preview-tenant-a'").fetchone()[0]
+          assert outstanding == 1500000
+
+          try:
+              db.execute("INSERT INTO invoices (id, tenant_id, invoice_number, customer, invoice_date, due_date, amount_minor, paid_minor, created_by) VALUES ('duplicate-id', 'qa-preview-tenant-a', 'QA-INV-A-001', 'Duplicate test', '2026-11-01', '2026-11-30', 100, 0, 'qa')")
+          except sqlite3.IntegrityError:
+              pass
+          else:
+              raise AssertionError("Duplicate invoice number for same tenant was not rejected")
+
+          try:
+              db.execute("INSERT INTO invoices (id, tenant_id, invoice_number, customer, invoice_date, due_date, amount_minor, paid_minor, created_by) VALUES ('invalid-paid', 'qa-preview-tenant-a', 'QA-INV-A-003', 'Constraint test', '2026-11-01', '2026-11-30', 100, 101, 'qa')")
+          except sqlite3.IntegrityError:
+              pass
+          else:
+              raise AssertionError("paid_minor > amount_minor was not rejected")
+
+          db.execute("INSERT INTO audit_events (tenant_id, actor_email, action, resource_type, detail_json) VALUES ('qa-preview-tenant-a', 'qa-fixture', 'read', 'invoice_list', '{\\"count\\":2}') 
+          assert db.execute("SELECT COUNT(*) FROM audit_events WHERE tenant_id = 'qa-preview-tenant-a'").fetchone()[0] == 1
+          print("Preview fixture validation passed: two tenants, three synthetic invoices, idempotent seed, tenant separation, duplicate and payment constraints.")
+          PY
