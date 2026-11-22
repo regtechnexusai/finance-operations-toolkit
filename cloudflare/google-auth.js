@@ -70,12 +70,12 @@ export async function verifyOAuthState(value, secret, nowSeconds = Math.floor(Da
   return payload;
 }
 export async function startGoogleOAuth(request, env) {
-  if (!env.GOOGLE_CLIENT_ID || !env.SESSION_SIGNING_KEY || env.SESSION_SIGNING_KEY.length < 32 || !env.OAUTH_REDIRECT_URI || !env.APP_ORIGIN) return error(503, "OAUTH_CONFIGURATION_MISSING");
+  if (!env.GOOGLE_CLIENT_ID || !(env.SESSION_SIGNING_KEY || env.SESSION_SIGNING_SECRET) || (env.SESSION_SIGNING_KEY || env.SESSION_SIGNING_SECRET).length < 32 || !env.OAUTH_REDIRECT_URI || !env.APP_ORIGIN) return error(503, "OAUTH_CONFIGURATION_MISSING");
   const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const nonce = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(48)));
   const challenge = base64url(await crypto.subtle.digest("SHA-256", enc.encode(verifier)));
-  const signedState = await signOAuthState({ state, nonce, verifier, createdAt: Math.floor(Date.now() / 1000) }, env.SESSION_SIGNING_KEY);
+  const signedState = await signOAuthState({ state, nonce, verifier, createdAt: Math.floor(Date.now() / 1000) }, (env.SESSION_SIGNING_KEY || env.SESSION_SIGNING_SECRET));
   const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   authUrl.search = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID,
@@ -124,11 +124,11 @@ async function hash(value) {
   return base64url(await crypto.subtle.digest("SHA-256", enc.encode(value)));
 }
 export async function googleOAuthCallback(request, env, db, fetcher = fetch) {
-  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.SESSION_SIGNING_KEY || env.SESSION_SIGNING_KEY.length < 32 || !env.OAUTH_REDIRECT_URI || !env.APP_ORIGIN || !db?.prepare) return error(503, "OAUTH_CONFIGURATION_MISSING");
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !(env.SESSION_SIGNING_KEY || env.SESSION_SIGNING_SECRET) || (env.SESSION_SIGNING_KEY || env.SESSION_SIGNING_SECRET).length < 32 || !env.OAUTH_REDIRECT_URI || !env.APP_ORIGIN || !db?.prepare) return error(503, "OAUTH_CONFIGURATION_MISSING");
   const url = new URL(request.url);
   if (url.searchParams.get("error")) return redirect(env.APP_ORIGIN, { "set-cookie": cookie("finance_oauth_state", "", 0) });
   const signedState = cookieValue(request, "finance_oauth_state");
-  const statePayload = await verifyOAuthState(signedState, env.SESSION_SIGNING_KEY);
+  const statePayload = await verifyOAuthState(signedState, (env.SESSION_SIGNING_KEY || env.SESSION_SIGNING_SECRET));
   const code = url.searchParams.get("code");
   if (!statePayload || !code || url.searchParams.get("state") !== statePayload.state) return error(400, "OAUTH_STATE_INVALID");
   const tokenResponse = await fetcher("https://oauth2.googleapis.com/token", {
