@@ -43,9 +43,10 @@ jobs:
           preview_redirect = str(preview_vars.get('OAUTH_REDIRECT_URI', '')).strip()
           assert prod_client and preview_client and prod_client != preview_client, 'OAuth clients must be separate'
           assert prod_redirect and preview_redirect and prod_redirect != preview_redirect, 'OAuth callback URIs must be separate'
-          assert preview_redirect.startswith('REPLACE_WITH_PREVIEW_') or '/auth/google/callback' in preview_redirect
-          assert preview_vars.get('APP_ORIGIN') == prod_vars.get('APP_ORIGIN')
-          assert preview_vars.get('ALLOWED_ORIGIN') == prod_vars.get('ALLOWED_ORIGIN')
+          assert preview_redirect == 'https://api-preview.regtechnexusai.com/auth/google/callback'
+          assert preview_vars.get('APP_ORIGIN') == 'https://finance-preview.regtechnexusai.com'
+          assert preview_vars.get('ALLOWED_ORIGIN') == preview_vars.get('APP_ORIGIN')
+          assert preview_vars.get('APP_ORIGIN') != prod_vars.get('APP_ORIGIN')
 
           for vars_block in (prod_vars, preview_vars):
               assert 'GOOGLE_CLIENT_SECRET' not in vars_block
@@ -53,12 +54,13 @@ jobs:
 
           placeholders = prod_id.startswith('REPLACE_WITH_') or preview_id.startswith('REPLACE_WITH_')
           if placeholders:
-              print('Preview/production IDs remain placeholders; only static separation is validated. No resources are provisioned.')
+              print('D1 IDs remain placeholders; static isolation checked only. No D1 resource is provisioned.')
           else:
-              print('D1 IDs are configured and distinct; Cloudflare resource ownership/binding is not verified by this static check.')
-          print('Preview names, D1 binding/name/ID separation, OAuth client/callback separation, origins, and secret-free vars verified.')
+              print('Configured D1 IDs are distinct; Cloudflare ownership/binding is not verified by this static check.')
+          print('Worker names, D1 separation, OAuth client/callback separation, preview origin isolation, and secret-free vars verified.')
           PY
-      - name: Verify setup guide contains production hold
+      - name: Verify setup guide contains preview isolation and production hold
         run: |
-          grep -q 'Production deployment is explicitly out of scope and remains HOLD' docs/CARDFREE-OAUTH-PREVIEW-SETUP.md
-          grep -q 'Dashboard-first setup' docs/CARDFREE-OAUTH-PREVIEW-SETUP.md
+          grep -q 'Production deployment remains \*\*HOLD\*\*' docs/CARDFREE-OAUTH-PREVIEW-SETUP.md
+          grep -q 'finance-preview.regtechnexusai.com' docs/CARDFREE-OAUTH-PREVIEW-SETUP.md
+          grep -q 'Cloudflare Dashboard' docs/CARDFREE-OAUTH-PREVIEW-SETUP.md

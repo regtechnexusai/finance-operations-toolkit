@@ -1,0 +1,42 @@
+name: Finance Toolkit Preview Build Check
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - finance_candidate_live.html
+      - scripts/build-finance-preview.mjs
+      - .github/workflows/finance-preview-build-check.yml
+  push:
+    branches: [main]
+    paths:
+      - finance_candidate_live.html
+      - scripts/build-finance-preview.mjs
+      - .github/workflows/finance-preview-build-check.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build preview-only copy
+        run: FINANCE_API_BASE=https://api-preview.regtechnexusai.com node scripts/build-finance-preview.mjs
+      - name: Verify preview output and unchanged production source
+        run: |
+          test -s dist/index.html
+          grep -Fq 'const FINANCE_API_BASE = "https://api-preview.regtechnexusai.com";' dist/index.html
+          grep -Fq 'const FINANCE_API_BASE = "";' finance_candidate_live.html
+          source_before=$(sha256sum finance_candidate_live.html)
+          FINANCE_API_BASE=https://api-preview.regtechnexusai.com node scripts/build-finance-preview.mjs
+          source_after=$(sha256sum finance_candidate_live.html)
+          test "$source_before" = "$source_after"
+      - name: Reject production API host in preview build
+        run: |
+          if FINANCE_API_BASE=https://api.regtechnexusai.com node scripts/build-finance-preview.mjs; then
+            echo "Unsafe API base was accepted"
+            exit 1
+          fi
