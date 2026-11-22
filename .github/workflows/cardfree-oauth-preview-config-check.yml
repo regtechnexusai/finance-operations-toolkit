@@ -16,16 +16,47 @@ jobs:
           python3 - <<'PY'
           import tomllib
           from pathlib import Path
-          cfg=tomllib.loads(Path('cloudflare/wrangler.toml').read_text())
-          p=cfg.get('env',{}).get('preview',{})
-          assert p.get('name') == 'finance-operations-api-preview'
-          ds=p.get('d1_databases',[])
-          assert len(ds)==1 and ds[0].get('binding')=='DB'
-          assert ds[0].get('database_name')=='finance-operations-preview-db'
-          assert ds[0].get('database_id')=='REPLACE_WITH_PREVIEW_D1_DATABASE_ID'
-          assert 'REPLACE_WITH_PRODUCTION_D1_DATABASE_ID' in cfg['d1_databases'][0]['database_id']
-          assert 'REPLACE_WITH_PREVIEW_WORKER_CALLBACK_URL' in p['vars']['OAUTH_REDIRECT_URI']
-          print('Preview env exists, isolated D1 binding and placeholder-only config verified.')
+
+          cfg = tomllib.loads(Path('cloudflare/wrangler.toml').read_text())
+          preview = cfg.get('env', {}).get('preview', {})
+          prod_vars = cfg.get('vars', {})
+          preview_vars = preview.get('vars', {})
+
+          assert cfg.get('name') == 'finance-operations-api'
+          assert preview.get('name') == 'finance-operations-api-preview'
+          assert cfg['name'] != preview['name']
+
+          prod_d1 = cfg.get('d1_databases', [])
+          preview_d1 = preview.get('d1_databases', [])
+          assert len(prod_d1) == 1 and prod_d1[0].get('binding') == 'DB'
+          assert len(preview_d1) == 1 and preview_d1[0].get('binding') == 'DB'
+          assert prod_d1[0].get('database_name') == 'finance-operations-db'
+          assert preview_d1[0].get('database_name') == 'finance-operations-preview-db'
+          prod_id = str(prod_d1[0].get('database_id', '')).strip()
+          preview_id = str(preview_d1[0].get('database_id', '')).strip()
+          assert prod_id and preview_id, 'Both D1 IDs must be non-empty'
+          assert prod_id != preview_id, 'Production and preview D1 IDs must differ'
+
+          prod_client = str(prod_vars.get('GOOGLE_CLIENT_ID', '')).strip()
+          preview_client = str(preview_vars.get('GOOGLE_CLIENT_ID', '')).strip()
+          prod_redirect = str(prod_vars.get('OAUTH_REDIRECT_URI', '')).strip()
+          preview_redirect = str(preview_vars.get('OAUTH_REDIRECT_URI', '')).strip()
+          assert prod_client and preview_client and prod_client != preview_client, 'OAuth clients must be separate'
+          assert prod_redirect and preview_redirect and prod_redirect != preview_redirect, 'OAuth callback URIs must be separate'
+          assert preview_redirect.startswith('REPLACE_WITH_PREVIEW_') or '/auth/google/callback' in preview_redirect
+          assert preview_vars.get('APP_ORIGIN') == prod_vars.get('APP_ORIGIN')
+          assert preview_vars.get('ALLOWED_ORIGIN') == prod_vars.get('ALLOWED_ORIGIN')
+
+          for vars_block in (prod_vars, preview_vars):
+              assert 'GOOGLE_CLIENT_SECRET' not in vars_block
+              assert 'SESSION_SIGNING_KEY' not in vars_block
+
+          placeholders = prod_id.startswith('REPLACE_WITH_') or preview_id.startswith('REPLACE_WITH_')
+          if placeholders:
+              print('Preview/production IDs remain placeholders; only static separation is validated. No resources are provisioned.')
+          else:
+              print('D1 IDs are configured and distinct; Cloudflare resource ownership/binding is not verified by this static check.')
+          print('Preview names, D1 binding/name/ID separation, OAuth client/callback separation, origins, and secret-free vars verified.')
           PY
       - name: Verify setup guide contains production hold
         run: |
