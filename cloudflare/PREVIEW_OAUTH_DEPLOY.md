@@ -12,7 +12,7 @@ Set these under the **Previews** environment for the preview Worker, where suppo
 
 - Secret `GOOGLE_CLIENT_ID`
 - Secret `GOOGLE_CLIENT_SECRET`
-- Secret `SESSION_SIGNING_KEY` (minimum 32 characters; use a strong random value)
+- Secret `SESSION_SIGNING_KEY` or `SESSION_SIGNING_SECRET` (minimum 32 characters; use a strong random value; code supports either name)
 - Variable `OAUTH_REDIRECT_URI`: `https://api-preview.regtechnexusai.com/auth/google/callback`
 - Variable `APP_ORIGIN`: `https://finance-preview.regtechnexusai.com`
 - Variable `ALLOWED_ORIGIN`: `https://finance-preview.regtechnexusai.com`
