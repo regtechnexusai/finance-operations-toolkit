@@ -59,7 +59,7 @@ jobs:
           else:
               raise AssertionError("paid_minor > amount_minor was not rejected")
 
-          db.execute("INSERT INTO audit_events (tenant_id, actor_email, action, resource_type, detail_json) VALUES ('qa-preview-tenant-a', 'qa-fixture', 'read', 'invoice_list', '{\\"count\\":2}') 
+          db.execute("INSERT INTO audit_events (tenant_id, actor_email, action, resource_type, detail_json) VALUES ('qa-preview-tenant-a', 'qa-fixture', 'read', 'invoice_list', '{}')")
           assert db.execute("SELECT COUNT(*) FROM audit_events WHERE tenant_id = 'qa-preview-tenant-a'").fetchone()[0] == 1
           print("Preview fixture validation passed: two tenants, three synthetic invoices, idempotent seed, tenant separation, duplicate and payment constraints.")
           PY
