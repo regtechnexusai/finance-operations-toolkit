@@ -17,7 +17,7 @@ The preview frontend is generated from `finance_candidate_live.html`. The build 
 2. Name it exactly `finance-operations-preview-db`.
 3. Copy its database ID into `cloudflare/wrangler.toml` under `env.preview.d1_databases` only. Never copy the production D1 ID into this entry.
 4. Apply `cloudflare/schema.sql` only to this new preview database.
-5. Seed one synthetic tenant and one test user with an active role. Use a test email/account only; do not use real invoices/customer records.
+5. Before running `cloudflare/preview-seed.sql`, replace `REPLACE_WITH_TEST_GOOGLE_EMAIL` with the lower-case email of your test OAuth account. Apply the seed only to preview D1; it creates two synthetic tenants and three fake invoices, is additive/idempotent, and contains no real customer or financial data.
 
 ## 2. Build and host the preview frontend (Cloudflare Pages)
 Create a separate Pages project named `finance-toolkit-preview` connected to this repository:
