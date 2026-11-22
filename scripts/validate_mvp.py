@@ -9,8 +9,8 @@ checks={
  "Entrypoint links to MVP app": "finance_candidate_live.html" in entry,
  "MVP app file exists": bool(app.strip()),
  "JavaScript script blocks present": len(re.findall(r"<script\\b[^>]*>", app, re.I)) >= 1,
- "AR register, collection table, ageing and KPI sections": all(x in app for x in ["id=\\"invoiceRows\\"","id=\\"collectionRows\\"","id=\\"ageBars\\"","id=\\"kpis\\""]),
- "Add/import/export/reset controls": all(x in app for x in ["id=\\"addBtn\\"","id=\\"importBtn\\"","id=\\"exportBtn\\"","id=\\"resetBtn\\""]),
+ "AR register, collection table, ageing and KPI sections": all(x in app for x in ['id="invoiceRows"','id="collectionRows"','id="ageBars"','id="kpis"']),
+ "Add/import/export/reset controls": all(x in app for x in ['id="addBtn"','id="importBtn"','id="exportBtn"','id="resetBtn"']),
  "Prototype disclosure present": "prototype disclaimer" in app.lower(),
 }
 scripts=re.findall(r"<script\\b[^>]*>(.*?)</script>",app,re.S|re.I)
