@@ -8,17 +8,22 @@ checks={
  "HTML entrypoint exists": bool(entry.strip()),
  "Entrypoint links to MVP app": "finance_candidate_live.html" in entry,
  "MVP app file exists": bool(app.strip()),
- "single script block in app": app.count("<script>")==1 and app.count("</script>")==1,
- "AR register, collection table, ageing and KPI sections": all(x in app for x in ["id=\"invoiceRows\"","id=\"collectionRows\"","id=\"ageBars\"","id=\"kpis\""]),
- "Add/import/export/reset controls": all(x in app for x in ["id=\"addBtn\"","id=\"importBtn\"","id=\"exportBtn\"","id=\"resetBtn\""]),
+ "JavaScript script blocks present": len(re.findall(r"<script\\b[^>]*>", app, re.I)) >= 1,
+ "AR register, collection table, ageing and KPI sections": all(x in app for x in ["id=\\"invoiceRows\\"","id=\\"collectionRows\\"","id=\\"ageBars\\"","id=\\"kpis\\""]),
+ "Add/import/export/reset controls": all(x in app for x in ["id=\\"addBtn\\"","id=\\"importBtn\\"","id=\\"exportBtn\\"","id=\\"resetBtn\\""]),
  "Prototype disclosure present": "prototype disclaimer" in app.lower(),
 }
-script=re.search(r"<script>(.*?)</script>",app,re.S)
-if script:
- Path("/tmp/finance-ops-script.js").write_text(script.group(1),encoding="utf-8")
- result=subprocess.run(["node","--check","/tmp/finance-ops-script.js"],capture_output=True,text=True)
- checks["JavaScript syntax"]=result.returncode==0
- if result.returncode: print(result.stderr)
-else: checks["JavaScript syntax"]=False
+scripts=re.findall(r"<script\\b[^>]*>(.*?)</script>",app,re.S|re.I)
+checks["JavaScript script blocks extracted"] = len(scripts) >= 1
+syntax_ok=True
+for i,script in enumerate(scripts,1):
+ path=f"/tmp/finance-ops-script-{i}.js"
+ Path(path).write_text(script,encoding="utf-8")
+ result=subprocess.run(["node","--check",path],capture_output=True,text=True)
+ print(f"JavaScript block {i} syntax: {'PASS' if result.returncode==0 else 'FAIL'}")
+ if result.returncode:
+  print(result.stderr)
+  syntax_ok=False
+checks["JavaScript syntax (all blocks)"]=syntax_ok
 for label,ok in checks.items(): print(("PASS" if ok else "FAIL")+": "+label)
 sys.exit(0 if all(checks.values()) else 1)
