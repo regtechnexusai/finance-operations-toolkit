@@ -18,10 +18,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Validate MVP entrypoint and JavaScript
+      - name: Validate MVP entrypoint and all JavaScript blocks
         run: python3 scripts/validate_mvp.py
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: validate
     environment:
       name: github-pages
