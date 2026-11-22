@@ -2,6 +2,8 @@ name: Finance Toolkit MVP Validation and Pages Deploy
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
