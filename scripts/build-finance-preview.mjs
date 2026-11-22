@@ -26,7 +26,7 @@ if (count !== 1) {
 const previewHtml = source.replace(needle, 'const FINANCE_API_BASE = "' + expectedApiBase + '";');
 await mkdir(outputDir, { recursive: true });
 await writeFile(outputPath, previewHtml, "utf8");
-await writeFile(path.join(outputDir, "_headers"), "/*
+await writeFile(path.join(outputDir, "_headers"), "/*\n  X-Robots-Tag: noindex, nofollow\n  Cache-Control: no-store\n", "utf8");
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store
 ", "utf8");
