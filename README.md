@@ -1,27 +1,51 @@
-# Finance Operations Toolkit — MVP Demo
+# Finance Operations Toolkit — Clean MVP
 
-**Status:** Public demo / controlled pilot prototype. Not production accounting or banking software.
+**Status:** Browser-only demonstration / expert-review prototype. Not production financial software.
 
-## Current scope
-- Accounts receivable invoice register
-- Receivables ageing buckets (Current, 1–30, 31–60, 61–90, 90+ days)
-- Collection follow-up status, next follow-up date and notes
-- Add/delete invoice records; duplicate invoice ID and paid-over-amount validation
-- CSV export
-- Browser-local persistence using localStorage
+## Use the toolkit
 
-## Important limitations
-- No login, server-side database, tenant isolation, server audit log, backup, encryption assurance, accounting/tax validation, reconciliation, or production financial controls.
-- Data is stored only in the browser/device used and may be lost if browser storage is cleared.
-- Sample data is fictional. Do not enter real, confidential, customer, employee, or banking data.
-- Currency is fixed to USD for this demo.
-- This prototype is not independently security-tested or approved for regulated institutional use.
+Open **`index.html`** (or the GitHub Pages URL) to launch the demo. No account, OAuth, API key, payment card, backend, or Cloudflare setup is required.
 
-## Run
-Open `index.html` in a modern browser. No build step or server is required.
+## Current features
 
-## Deploy
-A GitHub Actions workflow in `.github/workflows/pages.yml` deploys the static demo to GitHub Pages. Configure repository **Settings → Pages → Build and deployment → Source: GitHub Actions** if required, then run the workflow.
+- Accounts Receivable invoice register
+- Outstanding balance and receivables ageing (Current, 1–30, 31–60, 61–90, 90+ days)
+- Collection follow-up status, next date, and notes
+- Add/delete invoices and duplicate invoice checks
+- CSV import and export
+- Browser-local persistence
 
-## Planned production gates
-Authentication and tenant isolation; server-side persistence and RLS; posting/reversal/recovery rules; reconciliation; audit trail; backup/restore; automated test suite; security review; mobile/browser testing; controlled pilot sign-off.
+## Data and safety
+
+- All records stay in this browser's local storage; there is no cloud sync or backup.
+- Sample data is fictional. Do not enter confidential, customer, employee, or bank data.
+- Export CSV backups before clearing browser data or changing devices.
+- Currency is USD in this demo.
+- This MVP is not independently security-tested or approved for regulated financial use.
+
+## Deployment — single path
+
+GitHub Pages is the sole deployment path for this MVP:
+
+1. Repository Settings → Pages.
+2. Set **Build and deployment → Source** to **GitHub Actions**.
+3. Use the repository's Pages workflow.
+4. Open the published Pages URL and verify the toolkit loads.
+
+Do not configure Cloudflare Workers, D1, OAuth, Google credentials, Cloudflare Access, or a separate preview Pages project for this demo.
+
+## Release checks
+
+Before publishing a change, run:
+
+```bash
+python3 scripts/validate_mvp.py
+python3 scripts/finance-candidate-sample-qa.py
+python3 scripts/collections-priority-qa.py
+```
+
+Keep invoice calculations, ageing, collection priority, validation and CSV workflows intact unless a separate change explicitly requests and tests those behaviors.
+
+## Production boundary
+
+Production use would require a separate, designed and tested backend, authentication/authorization, tenant isolation, financial data controls, audit trail, backup/restore, security testing, and controlled pilot approval. This clean MVP intentionally does not configure those components.
