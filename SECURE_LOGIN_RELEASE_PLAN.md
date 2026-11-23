@@ -1,42 +1,63 @@
 # Finance Operations Toolkit — Secure Login Release Plan
 
-## Release intent
-A publishable version must provide two clearly separated modes:
+## Intended release paths
 
-1. **Free Demo** — fictional sample records only, capped test activity, dashboard/ageing/collections workflow, and a reset-to-sample-data action. Demo data must never mix with authenticated customer records.
-2. **Authenticated Workspace** — Google sign-in and real customer/invoice/AR/collections records. Real records must be stored server-side and protected by user/tenant authorization on every API request.
+1. **Free Demo** — seven fictional sample invoices, memory-only session state, a ten-invoice ceiling, CSV import disabled, reset-to-sample control. No Demo record is sent to the API. Demo changes are not saved across reloads.
+2. **Authenticated Workspace** — Google OAuth and server-side invoice persistence. This path is implemented as preview code but requires Cloudflare/Google setup and end-to-end verification before real data use.
 
-## Existing application status (verified from branch)
-- The current frontend is a single-page HTML app with invoice register, AR balances, ageing, collection follow-up, CSV import/export, and browser-local persistence.
-- Its visible authentication panel is a preview placeholder. It states that authentication/API host is not configured and that login does not sync or back up finance records.
-- It is not yet a secure real-data workspace. Browser-local storage must not be treated as protected server-side financial storage.
+## Branch implementation (verified from source)
 
-## Required secure architecture
-- Static frontend hosted by GitHub Pages or Cloudflare Pages.
-- Cloudflare Worker API, with OAuth authorization-code flow handled server-side.
-- Google OAuth Client ID as public configuration; OAuth Client Secret stored only as a Cloudflare Worker secret.
-- Server-created session, secure HttpOnly/Secure/SameSite cookie, session expiry and revocation/logout.
-- CSRF protections for state-changing endpoints; strict allow-list CORS and origin validation.
-- D1 database schema with user/workspace ownership and tenant isolation.
-- Every invoice, customer, payment, collection note and export query must be scoped to the authenticated user/workspace on the server. Never trust a user ID supplied by the browser.
-- Demo mode uses synthetic sample data and a reset action; demo actions must not call real-data APIs.
-- Rate limits, validation, audit events for important changes, backup/restore and deletion procedures.
+- Frontend retains invoice register, outstanding AR, ageing, collection-priority/follow-up, add/delete, CSV import/export, and duplicate validation.
+- Demo initializes from the seven fictional samples, caps at ten invoices, disables CSV import, and avoids browser localStorage persistence.
+- Authenticated mode fetches server invoices before revealing the workspace, and hides sample reset.
+- Authenticated API sync updates only changed records and deletes only IDs explicitly deleted by the user; it does not automatically delete remote records merely because they are absent from the browser list.
+- Worker code uses Google OAuth authorization-code flow with PKCE, state and nonce; validates Google JWT signature/issuer/audience/time/email verification; issues hashed session IDs in HttpOnly/Secure/SameSite=Lax cookies; supports logout, CSRF validation, strict origin allow-list CORS, per-user invoice queries and validation.
+- D1 migration 0003 adds case-insensitive invoice-number uniqueness. Apply only after checking existing preview duplicates.
 
-## Release-blocking checks
-- [ ] Cloudflare Worker/API deployment and health check verified
-- [ ] D1 schema/migrations deployed to a dedicated environment
-- [ ] OAuth client settings and callback URI verified end-to-end
-- [ ] OAuth secrets set in Cloudflare secrets (never repository files)
+## Data-model limitations
+
+Current D1 schema stores invoice records, including customer name as free text and paid amount. It is not yet a separate customer master, payment/receipt allocation ledger, accounting reconciliation ledger, or complete audit-trail system. Do not treat paid totals as a substitute for a payment subledger.
+
+## Current verification
+
+- Existing three GitHub Actions QA workflows have passed on the current branch head.
+- Frontend and Worker JavaScript syntax were also checked through the GitHub connector's fetched source in this run.
+- Browser QA is being added to exercise demo cap/reset, authenticated bootstrap, CSV import/export, invoice add/update/delete against a mocked API.
+- Live OAuth, Cloudflare deployment, D1 migrations, cross-user negative authorization tests, backups, and independent security review remain unverified.
+
+## Required secure architecture / controls before production
+
+- Exact frontend/API origins verified and HTTPS/DNS deployed.
+- Cloudflare Worker and preview D1 configured; all migrations applied.
+- OAuth client ID/secret and session signing secret in Cloudflare environment/secrets only.
+- Session lifecycle, logout, CSRF, state/PKCE/nonce and failure cases tested.
+- Strict CORS/origin, server-side per-user authorization and cross-user negative tests.
+- Rate limiting on OAuth and API; audit events for security-relevant changes.
+- Backup/restore, export, retention and user deletion procedures.
+- Separate customer master and receipt/payment allocation model if production financial data is intended.
+- Browser regression, accessibility, mobile, security testing, and controlled pilot approval.
+
+## Release-blocking checklist
+
+- [ ] Preview frontend origin deployed and verified
+- [ ] Preview API custom domain/DNS and Worker deployed and verified
+- [ ] Dedicated preview D1 database created and ID bound
+- [ ] Migrations 0001–0003 applied and verified
+- [ ] Google OAuth client and exact callback URI configured
+- [ ] Secrets configured in Cloudflare only
+- [ ] Google sign-in and callback end-to-end verified
 - [ ] Session/logout and CSRF tests passed
-- [ ] User A cannot read or modify User B's records (negative authorization tests)
-- [ ] Demo reset and demo isolation verified
-- [ ] Invoice create/edit/delete, duplicate checks, payments, outstanding calculations, ageing, collections and CSV import/export regression tests passed
-- [ ] Mobile, keyboard/accessibility basics and browser console checked
-- [ ] Backups and data export/deletion procedures documented
-- [ ] Security review and controlled pilot risk acceptance recorded
+- [ ] User A cannot read/update/delete User B's invoices
+- [ ] Duplicate invoice checks (case-insensitive) verified
+- [ ] Browser demo/workspace QA passed
+- [ ] Finance calculations, ageing, collections, CSV regression passed
+- [ ] Rate limits, audit trail, backup/restore and deletion procedures implemented/tested
+- [ ] Independent security review and pilot risk acceptance recorded
 
 ## Credential handling
-Credentials pasted into chats are not assumed to be available, securely stored, or verified. Do not put tokens, API keys, client secrets, signing keys, passwords, or recovery codes into GitHub commits, HTML, client-side JavaScript, build logs, issue comments, or reports. If a credential was publicly exposed, rotate/revoke it.
+
+Credentials pasted into chats are not assumed to be available, securely stored, or verified. Never place tokens, API keys, client secrets, signing keys, passwords or recovery codes in source, HTML, client-side JavaScript, build logs, PR comments, or reports. If a previously shared credential may have been exposed, revoke or rotate it before use.
 
 ## Publishing gate
-Do not mark this release as production-ready or deploy real-data functionality until all release-blocking checks above are verified. The existing browser-local MVP can be published only as an explicitly labelled demo/prototype, with a clear warning not to enter confidential or real financial/customer data.
+
+Do not merge this preview branch into `main`, deploy the authenticated workspace publicly, or label it production-ready until all blockers above have been verified. The Free Demo may be separately published only with a clear fictional-data-only notice and no confidential data entry.
