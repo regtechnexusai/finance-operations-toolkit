@@ -4,6 +4,7 @@ on:
     branches: [rebuild/google-login-cloudflare]
     paths:
       - finance_candidate_live.html
+      - _headers
       - cloudflare/**
       - scripts/finance-workspace-browser-qa.py
       - .github/workflows/finance-workspace-browser-qa.yml
