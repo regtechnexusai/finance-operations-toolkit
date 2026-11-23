@@ -134,7 +134,6 @@ def run_workspace(browser, base):
     require(events["post"]>=2,"Add invoice should POST to authenticated API")
     page.wait_for_function("document.querySelector('#authStatus').textContent.includes('Workspace sync verified')")
     page.locator(".tab[data-tab=invoices]").click()
-    page.once("dialog",lambda d:d.accept())
     page.locator("#invoiceRows tr").filter(has_text="WORK-CSV-02").locator("button[data-delete]").click()
     for _ in range(30):
         if events["delete"]>=1:break
