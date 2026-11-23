@@ -1,0 +1,42 @@
+name: Finance Workspace Browser and Contract QA
+on:
+  push:
+    branches: [rebuild/google-login-cloudflare]
+    paths:
+      - finance_candidate_live.html
+      - cloudflare/**
+      - scripts/finance-workspace-browser-qa.py
+      - .github/workflows/finance-workspace-browser-qa.yml
+  pull_request:
+    branches: [main]
+    paths:
+      - finance_candidate_live.html
+      - cloudflare/**
+      - scripts/finance-workspace-browser-qa.py
+      - .github/workflows/finance-workspace-browser-qa.yml
+permissions:
+  contents: read
+jobs:
+  browser-and-contract-qa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Cloudflare Worker syntax
+        run: node --check cloudflare/src/worker.js
+      - name: Run existing release QA
+        run: |
+          python3 scripts/validate_mvp.py
+          python3 scripts/finance-candidate-sample-qa.py
+          python3 scripts/collections-priority-qa.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Playwright test dependency
+        run: python -m pip install playwright
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Run demo/workspace browser contract QA
+        run: python3 scripts/finance-workspace-browser-qa.py
