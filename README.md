@@ -21,7 +21,7 @@
 - Add, update, delete, CSV import and CSV export.
 - Invoice-number uniqueness is case-insensitive per user after migrations are applied.
 
-The preview API hostname, OAuth client, Cloudflare D1, secrets, DNS and deployment are not verified as active. Use the preview setup guide and fictitious data until the deployment and security test gates are passed.
+The preview API hostname, OAuth client, Cloudflare D1, secrets, DNS and deployment are not verified as active. Use the preview setup guide and fictitious data until the deployment and security test gates are passed. Cloudflare Pages preview also receives basic security headers from `_headers`; a CSP is not yet set because the page currently uses inline JavaScript.
 
 ## Finance workflows retained
 - Invoice register
