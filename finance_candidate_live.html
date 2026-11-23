@@ -41,7 +41,7 @@ async function checkFinanceSession(){
   if(!response.ok)throw new Error("Preview API unavailable");
   window.financeAuth=await response.json();window.financeWorkspaceMode="workspace";loginBtn.classList.add("hidden");logoutBtn.classList.remove("hidden");
   authText("Authenticated workspace: "+window.financeAuth.email+". Private records are loading.");authShowMain(false);return window.financeAuth;
- }catch(e){window.financeAuth=null;window.financeWorkspaceMode="demo";authText("Preview API unavailable. Free Demo only; Google login is temporarily disabled.");loginBtn.disabled=true;loginBtn.classList.remove("hidden");logoutBtn.classList.add("hidden");authShowMain(true);return null}
+ }catch(e){window.financeAuth=null;window.financeWorkspaceMode="demo";authText("Preview API unavailable for session check. Free Demo is available; Google sign-in will work once the preview OAuth Worker is configured.");loginBtn.disabled=false;loginBtn.classList.remove("hidden");logoutBtn.classList.add("hidden");authShowMain(true);return null}
 }
 loginBtn.onclick=()=>{if(!window.financeApiBase){authText("OAuth is not enabled yet. Cloudflare API host will be configured when deployment is ready.");return}location.href=window.financeApiBase+"/auth/google/start"};
 logoutBtn.onclick=async()=>{if(!window.financeApiBase||!window.financeAuth)return;try{await fetch(window.financeApiBase+"/auth/logout",{method:"POST",credentials:"include",headers:{"content-type":"application/json","x-csrf-token":window.financeAuth.csrfToken}})}finally{window.financeAuth=null;loginBtn.classList.remove("hidden");logoutBtn.classList.add("hidden");authText("Signed out. Free Demo is available.");authShowMain(true);location.reload()}};
