@@ -22,7 +22,8 @@ Current D1 schema stores invoice records, including customer name as free text a
 
 - Existing three GitHub Actions QA workflows have passed on the current branch head.
 - Frontend and Worker JavaScript syntax were also checked through the GitHub connector's fetched source in this run.
-- Browser QA is being added to exercise demo cap/reset, authenticated bootstrap, CSV import/export, invoice add/update/delete against a mocked API.
+- Browser QA was added for Demo cap/reset and mocked authenticated bootstrap/import/export/add/update/delete. The first run exposed a test predicate using `querySelector` instead of `querySelectorAll`; diagnostics showed CSV import rendered two rows and sync status was verified. The predicate was corrected; rerun is pending.
+- Node Worker API unit tests cover session lookup, tenant-scoped listing, CSRF, invoice creation, case-insensitive duplicates (mocked), status validation, cross-tenant update/delete denial, own-record update/delete, expiry/logout, origin rejection, and health. They passed on the tested commit.
 - Live OAuth, Cloudflare deployment, D1 migrations, cross-user negative authorization tests, backups, and independent security review remain unverified.
 
 ## Required secure architecture / controls before production
