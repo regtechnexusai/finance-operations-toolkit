@@ -15,8 +15,8 @@ function redir(url,cookies=[]){const h=new Headers({Location:url});cookies.forEa
 function frontOrigin(env){return typeof env.FRONTEND_ORIGIN==="string"?env.FRONTEND_ORIGIN.trim().replace(/\\/$/,""):""}
 function origin(req,env){return req.headers.get("Origin")===frontOrigin(env)}
 function cors(env,req){return origin(req,env)?{"Access-Control-Allow-Origin":frontOrigin(env),"Access-Control-Allow-Credentials":"true","Access-Control-Allow-Headers":"Content-Type, X-CSRF-Token","Access-Control-Allow-Methods":"GET,POST,PUT,DELETE,OPTIONS","Vary":"Origin"}:{}}
-function front(env,suffix=""){return env.FRONTEND_ORIGIN.replace(/\/$/,"")+suffix}
-function ready(e){return e.DB&&e.GOOGLE_CLIENT_ID&&e.GOOGLE_CLIENT_SECRET&&e.SESSION_SIGNING_SECRET&&e.GOOGLE_REDIRECT_URI&&e.FRONTEND_ORIGIN}
+function front(env,suffix=""){return frontOrigin(env)+suffix}
+function ready(e){return typeof e.DB?.prepare==="function"&&[e.GOOGLE_CLIENT_ID,e.GOOGLE_CLIENT_SECRET,e.SESSION_SIGNING_SECRET,e.GOOGLE_REDIRECT_URI,frontOrigin(e)].every(v=>typeof v==="string"&&v.trim().length>0)}
 async function sess(req,e){const token=ck(req,SESSION_COOKIE);if(!token)return null;const hash=await sha(token),r=await e.DB.prepare("SELECT s.user_id,s.expires_at,u.email,u.display_name FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=?").bind(hash).first();if(!r||Date.parse(r.expires_at)<=Date.now()){if(r)await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(hash).run();return null}return{token,hash,userId:r.user_id,email:r.email,name:r.display_name}}
 async function csrf(token,e){return mac(e.SESSION_SIGNING_SECRET,"csrf:"+token)}
 function safeEq(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0}
