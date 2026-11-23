@@ -26,6 +26,8 @@ jobs:
           node-version: 22
       - name: Check Cloudflare Worker syntax
         run: node --check cloudflare/src/worker.js
+      - name: Run Cloudflare Worker API tests
+        run: node --test cloudflare/tests/worker-api.test.mjs
       - name: Run existing release QA
         run: |
           python3 scripts/validate_mvp.py
