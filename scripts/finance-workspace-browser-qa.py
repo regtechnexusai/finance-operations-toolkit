@@ -95,7 +95,7 @@ def run_workspace(browser, base):
     page.on("dialog",lambda d:(print("WORKSPACE DIALOG: "+d.message,flush=True),d.accept()))
     page.locator("#csvFile").set_input_files(csv)
     try:
-        page.wait_for_function("document.querySelector('#invoiceRows tr').length===2",timeout=5000)
+        page.wait_for_function("document.querySelectorAll('#invoiceRows tr').length===2",timeout=5000)
     except Exception:
         print("CSV import debug: rows="+str(page.locator("#invoiceRows tr").count())+"; status="+page.locator("#authStatus").inner_text()+"; errors="+str(errors),flush=True)
         raise
