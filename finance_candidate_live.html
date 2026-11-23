@@ -25,32 +25,26 @@
 </main>
 <div class="modal hidden" id="modal"><div class="modalbox"><h2 style="margin-top:0">Add invoice</h2><form id="invoiceForm"><div class="formgrid"><label>Invoice number<input name="invoice" required></label><label>Customer<input name="customer" required></label><label>Invoice date<input name="invoiceDate" type="date" required></label><label>Due date<input name="dueDate" type="date" required></label><label>Invoice amount<input name="amount" type="number" min="0" step="0.01" required></label><label>Amount paid<input name="paid" type="number" min="0" step="0.01" value="0"></label><label>Collection status<select name="status"><option>Not contacted</option><option>Contacted</option><option>Promise to pay</option><option>Disputed</option><option>Escalated</option><option>Paid</option></select></label><label>Next follow-up<input name="followup" type="date"></label><label class="full">Notes<textarea name="notes" rows="2"></textarea></label></div><div class="modalactions"><button type="button" class="secondary" id="cancelBtn">Cancel</button><button type="submit">Save invoice</button></div></form></div></div>
 <script>
-/* Phase 2 preview auth UI. Leave API base blank until the same-site Worker host is configured. */
-const FINANCE_API_BASE = ""; // e.g. "https://api.regtechnexusai.com"
-const authGate = document.getElementById("authGate");
-const authStatus = document.getElementById("authStatus");
-const loginBtn = document.getElementById("googleLoginBtn");
-const logoutBtn = document.getElementById("authLogoutBtn");
-const financeMain = document.querySelector("main.wrap");
-let financeAuth = null;
-function authText(message){authStatus.textContent=message;}
-function authShowMain(visible){financeMain.style.display=visible?"":"none";}
+/* OAuth preview UI and authenticated-workspace session bootstrap. */
+const FINANCE_API_BASE = ""; // Set to the deployed preview Worker API URL after Cloudflare setup.
+const authGate=document.getElementById("authGate"),authStatus=document.getElementById("authStatus"),loginBtn=document.getElementById("googleLoginBtn"),logoutBtn=document.getElementById("authLogoutBtn"),financeMain=document.querySelector("main.wrap");
+window.financeApiBase=FINANCE_API_BASE.replace(/\/$/,"");
+window.financeAuth=null;
+function authText(message){authStatus.textContent=message}
+function authShowMain(visible){financeMain.style.display=visible?"":"none"}
 async function checkFinanceSession(){
- if(!FINANCE_API_BASE){authShowMain(true);authText("Preview demo mode — Worker API is not configured. Local sample workflow remains available.");return;}
- authShowMain(false);
- loginBtn.disabled=true;
+ if(!window.financeApiBase){authShowMain(true);authText("Free Demo mode — API not configured. Sample data stays in this browser.");return null}
+ authShowMain(false);loginBtn.disabled=true;
  try{
-  const response=await fetch(FINANCE_API_BASE.replace(/\/$/,"")+"/api/me",{credentials:"include",cache:"no-store"});
-  if(!response.ok){financeAuth=null;loginBtn.disabled=false;loginBtn.classList.remove("hidden");logoutBtn.classList.add("hidden");authText("Please sign in with an authorized Google account.");return;}
-  financeAuth=await response.json();
-  loginBtn.classList.add("hidden");logoutBtn.classList.remove("hidden");
-  authText("Signed in as "+financeAuth.email+". Invoice records are still browser-local in this preview.");
-  authShowMain(true);
- }catch(e){authText("Unable to reach the preview authentication service. The toolkit is locked until connectivity is restored.");loginBtn.disabled=false;}
+  const response=await fetch(window.financeApiBase+"/api/me",{credentials:"include",cache:"no-store"});
+  if(!response.ok){window.financeAuth=null;loginBtn.disabled=false;loginBtn.classList.remove("hidden");logoutBtn.classList.add("hidden");authText("Free Demo is available. Sign in to open your private workspace.");authShowMain(true);return null}
+  window.financeAuth=await response.json();loginBtn.classList.add("hidden");logoutBtn.classList.remove("hidden");
+  authText("Authenticated workspace: "+window.financeAuth.email+". Loading private invoice records…");authShowMain(true);return window.financeAuth;
+ }catch(e){authText("API unavailable. Free Demo remains available; authenticated workspace is offline.");loginBtn.disabled=false;authShowMain(true);return null}
 }
-loginBtn.onclick=()=>{if(!FINANCE_API_BASE){authText("OAuth preview is not enabled yet. Configure the Worker API host first.");return;}location.href=FINANCE_API_BASE.replace(/\/$/,"")+"/auth/google/start";};
-logoutBtn.onclick=async()=>{if(!FINANCE_API_BASE||!financeAuth)return;try{await fetch(FINANCE_API_BASE.replace(/\/$/,"")+"/auth/logout",{method:"POST",credentials:"include",headers:{"content-type":"application/json","x-csrf-token":financeAuth.csrfToken}});}finally{financeAuth=null;authShowMain(false);loginBtn.classList.remove("hidden");logoutBtn.classList.add("hidden");authText("Signed out. Sign in again to access the preview.");}};
-checkFinanceSession();
+loginBtn.onclick=()=>{if(!window.financeApiBase){authText("OAuth is not enabled yet. Cloudflare API host will be configured when deployment is ready.");return}location.href=window.financeApiBase+"/auth/google/start"};
+logoutBtn.onclick=async()=>{if(!window.financeApiBase||!window.financeAuth)return;try{await fetch(window.financeApiBase+"/auth/logout",{method:"POST",credentials:"include",headers:{"content-type":"application/json","x-csrf-token":window.financeAuth.csrfToken}})}finally{window.financeAuth=null;loginBtn.classList.remove("hidden");logoutBtn.classList.add("hidden");authText("Signed out. Free Demo is available.");authShowMain(true);location.reload()}};
+window.financeSessionReady=checkFinanceSession();
 </script>
 <script>
 const sample=[
@@ -63,7 +57,33 @@ const sample=[
 {invoice:'INV-1007',customer:'HealthFirst Group',invoiceDate:'2026-10-25',dueDate:'2026-11-10',amount:8200,paid:3200,status:'Contacted',followup:'2026-11-22',notes:'Payment allocation pending confirmation.'}
 ];
 const $=s=>document.querySelector(s);const $$=s=>[...document.querySelectorAll(s)];const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(n||0);let records=JSON.parse(localStorage.getItem('financeMvpRecords')||'null')||sample.map(x=>({...x}));
-function save(){try{localStorage.setItem('financeMvpRecords',JSON.stringify(records));render();return true}catch(err){alert('Save failed: browser storage may be full or unavailable. Your change was not confirmed.');return false}}
+let apiRecordIds=[];
+let apiSyncBusy=false,apiSyncQueued=false;
+function financePayload(r){return{invoice:r.invoice,customer:r.customer,invoiceDate:r.invoiceDate,dueDate:r.dueDate,amount:Number(r.amount||0),paid:Number(r.paid||0),status:r.status||"Not contacted",followup:r.followup||null,notes:r.notes||"",currency:r.currency||"USD"}}
+async function syncFinanceAPI(){
+ if(!window.financeApiBase||!window.financeAuth)return;
+ if(apiSyncBusy){apiSyncQueued=true;return}
+ apiSyncBusy=true;
+ try{
+  const base=window.financeApiBase,headers={"content-type":"application/json","x-csrf-token":window.financeAuth.csrfToken};
+  const serverList=await fetch(base+"/api/invoices",{credentials:"include",cache:"no-store"});if(!serverList.ok)throw Error("Invoice API read failed");
+  const remote=(await serverList.json()).invoices||[],remoteByInvoice=new Map(remote.map(x=>[String(x.invoice).toLowerCase(),x]));
+  const desiredKeys=new Set(records.map(r=>String(r.invoice).toLowerCase()));
+  for(const r of records){
+   const match=remoteByInvoice.get(String(r.invoice).toLowerCase()),payload=financePayload(r);
+   if(match){const res=await fetch(base+"/api/invoices/"+encodeURIComponent(match.id),{method:"PUT",credentials:"include",headers,body:JSON.stringify(payload)});if(!res.ok)throw Error("Invoice update failed");r.id=match.id}
+   else{const res=await fetch(base+"/api/invoices",{method:"POST",credentials:"include",headers,body:JSON.stringify(payload)});if(!res.ok)throw Error("Invoice creation failed");const data=await res.json();r.id=data.invoice?.id}
+  }
+  for(const remoteRecord of remote){if(!desiredKeys.has(String(remoteRecord.invoice).toLowerCase())){const res=await fetch(base+"/api/invoices/"+encodeURIComponent(remoteRecord.id),{method:"DELETE",credentials:"include",headers});if(!res.ok)throw Error("Invoice deletion failed")}}
+  const refreshed=await fetch(base+"/api/invoices",{credentials:"include",cache:"no-store"});if(!refreshed.ok)throw Error("Refresh failed");
+  const list=(await refreshed.json()).invoices||[];apiRecordIds=list.map(x=>x.id);
+  records=list.map(x=>({id:x.id,invoice:x.invoice,customer:x.customer,invoiceDate:x.invoiceDate,dueDate:x.dueDate,amount:x.amount,paid:x.paid,status:x.status,followup:x.followup||"",notes:x.notes||"",currency:x.currency||"USD"}));
+  render();authStatus.textContent="Workspace sync verified for "+window.financeAuth.email+".";
+ }catch(err){authStatus.textContent="Workspace sync error. Changes may not be saved to the server; please retry. "+(err.message||"");}
+ finally{apiSyncBusy=false;if(apiSyncQueued){apiSyncQueued=false;syncFinanceAPI()}}
+}
+function save(){if(window.financeApiBase&&window.financeAuth){render();syncFinanceAPI();return true}try{localStorage.setItem('financeMvpRecords',JSON.stringify(records));render();return true}catch(err){alert('Save failed: browser storage may be full or unavailable. Your change was not confirmed.');return false}}
+window.financeSessionReady?.then(async auth=>{if(auth&&window.financeApiBase){const res=await fetch(window.financeApiBase+"/api/invoices",{credentials:"include",cache:"no-store"});if(res.ok){const list=(await res.json()).invoices||[];apiRecordIds=list.map(x=>x.id);records=list.map(x=>({id:x.id,invoice:x.invoice,customer:x.customer,invoiceDate:x.invoiceDate,dueDate:x.dueDate,amount:x.amount,paid:x.paid,status:x.status,followup:x.followup||"",notes:x.notes||"",currency:x.currency||"USD"}));render();authStatus.textContent="Signed in as "+auth.email+". Private workspace loaded."}else authStatus.textContent="Signed in, but invoice data could not be loaded."}});
 function dayDiff(a,b){const [ay,am,ad]=a.split('-').map(Number),[by,bm,bd]=b.split('-').map(Number);return Math.round((Date.UTC(by,bm-1,bd)-Date.UTC(ay,am-1,ad))/86400000)}
 function metrics(r){let outstanding=Math.max(0,Number(r.amount||0)-Number(r.paid||0));let age=dayDiff(r.dueDate,$('#asof').value);let bucket=age<=0?'Current':age<=30?'1–30':age<=60?'31–60':age<=90?'61–90':'90+';return{outstanding,age,bucket}}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
