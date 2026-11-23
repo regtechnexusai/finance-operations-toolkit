@@ -64,26 +64,27 @@ let apiRecordIds=[],pendingDeleteIds=new Set(),lastSyncedRecords=new Map(),works
 let apiSyncBusy=false,apiSyncQueued=false;
 function updateFinanceModeUI(){const demo=window.financeWorkspaceMode!=="workspace",banner=$("#workspaceMode");if(banner)banner.textContent=demo?("Free Demo — fictional sample records only. "+records.length+"/"+DEMO_MAX_INVOICES+" test invoices maximum. Changes reset on reload."):"Authenticated Workspace — private server records. CSV import/export enabled.";$("#importBtn").disabled=demo||workspaceSyncFailed;$("#importBtn").title=demo?"CSV import is reserved for authenticated workspace records":"Import CSV into your private workspace";$("#addBtn").disabled=(demo&&records.length>=DEMO_MAX_INVOICES)||workspaceSyncFailed;const reset=$("#resetBtn");if(reset)reset.hidden=!demo;if(retryBtn)retryBtn.hidden=demo||!workspaceSyncFailed;}
 function financePayload(r){return{invoice:r.invoice,customer:r.customer,invoiceDate:r.invoiceDate,dueDate:r.dueDate,amount:Number(r.amount||0),paid:Number(r.paid||0),status:r.status||"Not contacted",followup:r.followup||null,notes:r.notes||"",currency:r.currency||"USD"}}
-function lockWorkspaceControls(locked){if(window.financeWorkspaceMode!=="workspace")return;$("#addBtn").disabled=locked;$("#importBtn").disabled=locked;$("#invoiceForm button[type=submit]").disabled=locked;$("[data-delete]").forEach(e=>e.disabled=locked);$("[data-status]").forEach(e=>e.disabled=locked);$("[data-follow]").forEach(e=>e.disabled=locked);$("[data-notes]").forEach(e=>e.disabled=locked);if(retryBtn)retryBtn.disabled=locked;}
+function lockWorkspaceControls(locked){if(window.financeWorkspaceMode!=="workspace")return;$("#addBtn").disabled=locked;$("#importBtn").disabled=locked;$("#invoiceForm button[type=submit]").disabled=locked;$$("[data-delete]").forEach(e=>e.disabled=locked);$$("[data-status]").forEach(e=>e.disabled=locked);$$("[data-follow]").forEach(e=>e.disabled=locked);$$("[data-notes]").forEach(e=>e.disabled=locked);if(retryBtn)retryBtn.disabled=locked;}
 async function syncFinanceAPI(){
  if(!window.financeApiBase||!window.financeAuth)return;
  if(apiSyncBusy){apiSyncQueued=true;return}
- apiSyncBusy=true;
+ apiSyncBusy=true;workspaceSyncFailed=false;if(retryBtn)retryBtn.hidden=true;lockWorkspaceControls(true);
  try{
   const base=window.financeApiBase,headers={"content-type":"application/json","x-csrf-token":window.financeAuth.csrfToken};
   const serverList=await fetch(base+"/api/invoices",{credentials:"include",cache:"no-store"});if(!serverList.ok)throw Error("Invoice API read failed");
-  const remote=(await serverList.json()).invoices||[],remoteById=new Map(remote.map(x=>[String(x.id),x]));
+  const remote=(await serverList.json()).invoices||[],remoteById=new Map(remote.map(x=>[String(x.id),x])),remoteByInvoice=new Map(remote.map(x=>[String(x.invoice).trim().toLowerCase(),x]));
   for(const r of records){const payload=financePayload(r),encoded=JSON.stringify(payload);
    if(r.id){if(lastSyncedRecords.get(String(r.id))!==encoded){if(!remoteById.has(String(r.id)))throw Error("Invoice record not found on server; reload before retrying");const res=await fetch(base+"/api/invoices/"+encodeURIComponent(r.id),{method:"PUT",credentials:"include",headers,body:JSON.stringify(payload)});if(!res.ok)throw Error("Invoice update failed");}}
-   else{const res=await fetch(base+"/api/invoices",{method:"POST",credentials:"include",headers,body:JSON.stringify(payload)});if(!res.ok)throw Error("Invoice creation failed");const data=await res.json();r.id=data.invoice?.id;if(!r.id)throw Error("Server did not return invoice ID");}}
+   else{const match=remoteByInvoice.get(String(r.invoice).trim().toLowerCase());if(match){if(JSON.stringify(financePayload(match))!==encoded)throw Error("Invoice number already exists in workspace with different data; no overwrite attempted");r.id=match.id;lastSyncedRecords.set(String(r.id),encoded)}
+   else{const res=await fetch(base+"/api/invoices",{method:"POST",credentials:"include",headers,body:JSON.stringify(payload)});if(!res.ok)throw Error("Invoice creation failed");const data=await res.json();r.id=data.invoice?.id;if(!r.id)throw Error("Server did not return invoice ID")}}}
   for(const id of pendingDeleteIds){const res=await fetch(base+"/api/invoices/"+encodeURIComponent(id),{method:"DELETE",credentials:"include",headers});if(!res.ok)throw Error("Invoice delete failed")}
   pendingDeleteIds.clear();
   const refreshed=await fetch(base+"/api/invoices",{credentials:"include",cache:"no-store"});if(!refreshed.ok)throw Error("Refresh failed");
   const list=(await refreshed.json()).invoices||[];apiRecordIds=list.map(x=>x.id);
   records=list.map(x=>({id:x.id,invoice:x.invoice,customer:x.customer,invoiceDate:x.invoiceDate,dueDate:x.dueDate,amount:x.amount,paid:x.paid,status:x.status,followup:x.followup||"",notes:x.notes||"",currency:x.currency||"USD"}));
   lastSyncedRecords=new Map(records.map(x=>[String(x.id),JSON.stringify(financePayload(x))]));
-  render();authStatus.textContent="Workspace sync verified for "+window.financeAuth.email+".";
- }catch(err){authStatus.textContent="Workspace sync error. No automatic deletion of unlisted server records occurs. Please retry or reload before further changes. "+(err.message||"");}
+  render();updateFinanceModeUI();lockWorkspaceControls(false);authText("Workspace sync verified for "+window.financeAuth.email+".");
+ }catch(err){workspaceSyncFailed=true;lockWorkspaceControls(true);updateFinanceModeUI();authText("Workspace sync failed. Export a CSV backup, then Retry sync. "+(err.message||""));}
  finally{apiSyncBusy=false;if(apiSyncQueued){apiSyncQueued=false;syncFinanceAPI()}}
 }
 function save(){if(window.financeWorkspaceMode==="workspace"&&window.financeAuth){if(workspaceSyncFailed){authText("Sync is blocked. Export a backup and use Retry sync before editing further.");return false}render();syncFinanceAPI();return true}render();updateFinanceModeUI();return true}
