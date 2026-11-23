@@ -12,7 +12,7 @@
 <header><h1>Finance Operations Toolkit</h1><p>Accounts Receivable • Billing • Collections • Reconciliation | Expert-review MVP</p></header>
 <section id="authGate" class="panel" style="max-width:720px;margin:24px auto;padding:22px">
 <h2>Preview access</h2><p id="authStatus" class="footnote">Checking preview API and session. Free Demo is sample-only.</p>
-<div id="authActions"><button id="googleLoginBtn">Sign in with Google</button><button id="authLogoutBtn" class="secondary hidden">Sign out</button></div>
+<div id="authActions"><button id="googleLoginBtn">Sign in with Google</button><button id="authLogoutBtn" class="secondary hidden">Sign out</button><button id="retrySyncBtn" class="secondary hidden">Retry sync</button></div>
 <p class="footnote"><strong>Free Demo:</strong> fictional test records only (maximum 10 invoices), memory-only, no CSV import or server sync. <strong>Google Workspace:</strong> server-backed data is shown only after the authenticated invoice API loads. Do not enter real customer data in Demo.</p></section>
 <main class="wrap">
 <div id="workspaceMode" class="review" style="margin:0 0 14px">Free Demo — fictional sample records only. Test invoice limit: 10. Demo changes are not saved to a server.</div><div class="toolbar"><label for="asof">Ageing as of</label><input id="asof" type="date"><button id="addBtn">+ Add invoice</button><button class="secondary" id="importBtn">Import CSV</button><input type="file" id="csvFile" accept=".csv,text/csv" hidden><button class="secondary" id="exportBtn">Export CSV</button><button class="secondary" id="resetBtn">Reset sample data</button></div>
@@ -27,7 +27,7 @@
 <script>
 /* OAuth preview UI and authenticated-workspace session bootstrap. */
 const FINANCE_API_BASE = "https://api-preview.regtechnexusai.com"; // Preview hostname; demo falls back safely until Worker/DNS are live.
-const authGate=document.getElementById("authGate"),authStatus=document.getElementById("authStatus"),loginBtn=document.getElementById("googleLoginBtn"),logoutBtn=document.getElementById("authLogoutBtn"),financeMain=document.querySelector("main.wrap");
+const authGate=document.getElementById("authGate"),authStatus=document.getElementById("authStatus"),loginBtn=document.getElementById("googleLoginBtn"),logoutBtn=document.getElementById("authLogoutBtn"),retryBtn=document.getElementById("retrySyncBtn"),financeMain=document.querySelector("main.wrap");
 window.financeApiBase=FINANCE_API_BASE.replace(/\/$/,"");
 window.financeAuth=null;window.financeWorkspaceMode="demo";
 function authText(message){authStatus.textContent=message}
@@ -45,6 +45,7 @@ async function checkFinanceSession(){
 }
 loginBtn.onclick=()=>{if(!window.financeApiBase){authText("OAuth is not enabled yet. Cloudflare API host will be configured when deployment is ready.");return}location.href=window.financeApiBase+"/auth/google/start"};
 logoutBtn.onclick=async()=>{if(!window.financeApiBase||!window.financeAuth)return;try{await fetch(window.financeApiBase+"/auth/logout",{method:"POST",credentials:"include",headers:{"content-type":"application/json","x-csrf-token":window.financeAuth.csrfToken}})}finally{window.financeAuth=null;loginBtn.classList.remove("hidden");logoutBtn.classList.add("hidden");authText("Signed out. Free Demo is available.");authShowMain(true);location.reload()}};
+retryBtn.onclick=()=>{if(window.financeWorkspaceMode==="workspace"&&window.financeAuth)syncFinanceAPI()};
 window.financeSessionReady=checkFinanceSession();
 </script>
 <script>
@@ -59,10 +60,11 @@ const sample=[
 ];
 const $=s=>document.querySelector(s);const $$=s=>[...document.querySelectorAll(s)];const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(n||0);let records=sample.map(x=>({...x})); // Free Demo is reset in-memory sample data only.
 const DEMO_MAX_INVOICES=10;
-let apiRecordIds=[],pendingDeleteIds=new Set(),lastSyncedRecords=new Map();
+let apiRecordIds=[],pendingDeleteIds=new Set(),lastSyncedRecords=new Map(),workspaceSyncFailed=false;
 let apiSyncBusy=false,apiSyncQueued=false;
-function updateFinanceModeUI(){const demo=window.financeWorkspaceMode!=="workspace",banner=$("#workspaceMode");if(banner)banner.textContent=demo?("Free Demo — fictional sample records only. "+records.length+"/"+DEMO_MAX_INVOICES+" test invoices maximum. Changes reset on reload."):"Authenticated Workspace — private server records. CSV import/export enabled.";$("#importBtn").disabled=demo;$("#importBtn").title=demo?"CSV import is reserved for authenticated workspace records":"Import CSV into your private workspace";$("#addBtn").disabled=demo&&records.length>=DEMO_MAX_INVOICES;const reset=$("#resetBtn");if(reset)reset.hidden=!demo;}
+function updateFinanceModeUI(){const demo=window.financeWorkspaceMode!=="workspace",banner=$("#workspaceMode");if(banner)banner.textContent=demo?("Free Demo — fictional sample records only. "+records.length+"/"+DEMO_MAX_INVOICES+" test invoices maximum. Changes reset on reload."):"Authenticated Workspace — private server records. CSV import/export enabled.";$("#importBtn").disabled=demo||workspaceSyncFailed;$("#importBtn").title=demo?"CSV import is reserved for authenticated workspace records":"Import CSV into your private workspace";$("#addBtn").disabled=(demo&&records.length>=DEMO_MAX_INVOICES)||workspaceSyncFailed;const reset=$("#resetBtn");if(reset)reset.hidden=!demo;if(retryBtn)retryBtn.hidden=demo||!workspaceSyncFailed;}
 function financePayload(r){return{invoice:r.invoice,customer:r.customer,invoiceDate:r.invoiceDate,dueDate:r.dueDate,amount:Number(r.amount||0),paid:Number(r.paid||0),status:r.status||"Not contacted",followup:r.followup||null,notes:r.notes||"",currency:r.currency||"USD"}}
+function lockWorkspaceControls(locked){if(window.financeWorkspaceMode!=="workspace")return;$("#addBtn").disabled=locked;$("#importBtn").disabled=locked;$("#invoiceForm button[type=submit]").disabled=locked;$("[data-delete]").forEach(e=>e.disabled=locked);$("[data-status]").forEach(e=>e.disabled=locked);$("[data-follow]").forEach(e=>e.disabled=locked);$("[data-notes]").forEach(e=>e.disabled=locked);if(retryBtn)retryBtn.disabled=locked;}
 async function syncFinanceAPI(){
  if(!window.financeApiBase||!window.financeAuth)return;
  if(apiSyncBusy){apiSyncQueued=true;return}
@@ -84,7 +86,7 @@ async function syncFinanceAPI(){
  }catch(err){authStatus.textContent="Workspace sync error. No automatic deletion of unlisted server records occurs. Please retry or reload before further changes. "+(err.message||"");}
  finally{apiSyncBusy=false;if(apiSyncQueued){apiSyncQueued=false;syncFinanceAPI()}}
 }
-function save(){if(window.financeWorkspaceMode==='workspace'&&window.financeAuth){render();syncFinanceAPI();return true}render();updateFinanceModeUI();return true}
+function save(){if(window.financeWorkspaceMode==="workspace"&&window.financeAuth){if(workspaceSyncFailed){authText("Sync is blocked. Export a backup and use Retry sync before editing further.");return false}render();syncFinanceAPI();return true}render();updateFinanceModeUI();return true}
 window.financeSessionReady?.then(async auth=>{if(auth&&window.financeApiBase){authShowMain(false);try{const res=await fetch(window.financeApiBase+"/api/invoices",{credentials:"include",cache:"no-store"});if(!res.ok)throw Error("Private invoice load failed");const list=(await res.json()).invoices||[];apiRecordIds=list.map(x=>x.id);records=list.map(x=>({id:x.id,invoice:x.invoice,customer:x.customer,invoiceDate:x.invoiceDate,dueDate:x.dueDate,amount:x.amount,paid:x.paid,status:x.status,followup:x.followup||"",notes:x.notes||"",currency:x.currency||"USD"}));lastSyncedRecords=new Map(records.map(x=>[String(x.id),JSON.stringify(financePayload(x))]));window.financeWorkspaceMode="workspace";updateFinanceModeUI();render();authShowMain(true);authText(new URLSearchParams(location.search).get("oauth")==="success"?"Google sign-in successful. Private workspace loaded.":"Authenticated private workspace loaded.")}catch(err){authText("Authenticated, but private invoice data failed to load. Workspace remains locked; sign out to use the Free Demo.");authShowMain(false)}}});
 function dayDiff(a,b){const [ay,am,ad]=a.split('-').map(Number),[by,bm,bd]=b.split('-').map(Number);return Math.round((Date.UTC(by,bm-1,bd)-Date.UTC(ay,am-1,ad))/86400000)}
 function metrics(r){let outstanding=Math.max(0,Number(r.amount||0)-Number(r.paid||0));let age=dayDiff(r.dueDate,$('#asof').value);let bucket=age<=0?'Current':age<=30?'1–30':age<=60?'31–60':age<=90?'61–90':'90+';return{outstanding,age,bucket}}
