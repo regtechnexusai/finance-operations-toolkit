@@ -62,13 +62,13 @@ function seed(){
 let state;
 const env={APP_ENV:"preview",FRONTEND_ORIGIN:front,GOOGLE_REDIRECT_URI:api+"/auth/google/callback",GOOGLE_CLIENT_ID:"qa-client-id",GOOGLE_CLIENT_SECRET:"qa-client-secret",SESSION_SIGNING_SECRET:signingSecret};
 function request(path,{method="GET",body,token=tokenA,origin=front,csrfHeader=true}={}){
- const headers=new Headers({"Origin":origin});
+ const headers=new Headers();if(origin)headers.set("Origin",origin);
  if(token)headers.set("Cookie","__Host-finance_session="+encodeURIComponent(token));
  if(body!==undefined)headers.set("Content-Type","application/json");
  if(csrfHeader&&token&&["POST","PUT","DELETE"].includes(method))headers.set("X-CSRF-Token",csrf(token));
  return new Request(api+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)});
 }
-async function invoke(path,opts={}){return worker.default.fetch(request(path,opts),env)}
+async function invoke(path,opts={}){env.DB=state.DB;return worker.default.fetch(request(path,opts),env)}
 async function json(res){return await res.json()}
 
 test("API is configured and authenticated session profile is returned",async()=>{
