@@ -99,6 +99,7 @@ def run_workspace(browser, base):
         if events["post"]>=1:break
         time.sleep(0.1)
     require(events["post"]==1,"CSV import should POST exactly one new invoice to API")
+    page.locator(".tab[data-tab=collections]").click()
     page.locator("#collectionRows tr").filter(has_text="WORK-001").locator("select[data-status]").select_option(label="Promise to pay")
     for _ in range(30):
         if events["put"]>0:break
@@ -116,6 +117,7 @@ def run_workspace(browser, base):
         if events["post"]>=2:break
         time.sleep(0.1)
     require(events["post"]>=2,"Add invoice should POST to authenticated API")
+    page.locator(".tab[data-tab=invoices]").click()
     page.once("dialog",lambda d:d.accept())
     page.locator("#invoiceRows tr").filter(has_text="WORK-CSV-02").locator("button[data-delete]").click()
     for _ in range(30):
