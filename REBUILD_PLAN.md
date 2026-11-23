@@ -1,32 +1,29 @@
 # Finance Operations Toolkit — Clean Rebuild Plan
 
 ## Ownership / deployment baseline
-- GitHub owner/repository: regtechnexusai/finance-operations-toolkit
-- Rebuild branch: rebuild/clean-finance-toolkit
-- Production/recovery branch: main (preserved; do not rewrite)
-- Cloudflare account source of truth: regtechnexusai@gmail.com
-- Cloudflare account `rezwana208@gmail.com`: inventory-only; do not create or deploy toolkit resources there.
+- GitHub repository: regtechnexusai/finance-operations-toolkit
+- Branch: rebuild/clean-finance-toolkit
+- Recovery branch: main (preserved)
+- Cloudflare source of truth: regtechnexusai@gmail.com
+- Cloudflare account rezwana208@gmail.com: do not create toolkit resources there.
 
-## Rebuild guardrails
-1. Keep `main` unchanged as a recovery copy.
-2. Do not deploy or apply migrations until Cloudflare account, Account ID, D1 ID, and API token are confirmed to belong to the target account.
-3. Never expose Cloudflare API tokens or Google OAuth secrets in repository files, logs, screenshots, or chat.
-4. Use a preview-only Worker, dedicated preview D1, and separate preview secrets.
-5. No real bank, customer, employee, or invoice data during testing.
-6. Keep the Free Demo sample-only and isolated from the authenticated workspace.
+## Guardrails
+- Keep main unchanged.
+- Validate target Cloudflare account, Account ID and D1 database ID before any migration or deployment.
+- Never expose tokens/OAuth secrets.
+- Preview-only until security and operational gates pass.
+- Sample data only; no customer/bank data.
 
-## Rebuild sequence
-- [ ] Inventory the current source and identify features/tests to preserve as specifications.
-- [ ] Create a clean application scaffold on this branch.
-- [ ] Re-implement the Free Demo and authenticated workspace against the selected Cloudflare account.
-- [ ] Establish explicit configuration checks that fail closed on account/database mismatch.
-- [ ] Create/verify D1 only under the target account; apply migrations after ID validation.
-- [ ] Deploy preview Worker and verify its API health.
-- [ ] Test OAuth, CSRF/origin checks, tenant isolation, invoice CRUD, CSV, error handling and regression checks.
-- [ ] Produce a release-readiness report; do not claim production readiness until security and operational gates pass.
+## Phases
+1. Clean sample-only UI — implemented in this commit.
+2. Regression tests — add automated coverage for totals, ageing, filters, CSV export, add/delete/reset and responsive layout.
+3. Secure workspace — OAuth, server sessions, tenant isolation, CSRF, origin checks, API and D1.
+4. Cloudflare preview — create/verify resources only in regtechnexusai@gmail.com account; validate IDs and deploy.
+5. Release review — test authentication, invoice CRUD, CSV, backup/restore, retention/deletion, security and accessibility.
 
-## Current status
-- Rebuild branch created from `main`.
-- Existing application source remains intact on the rebuild branch temporarily as reference/specification.
-- No Cloudflare resource has been created or deployed by this commit.
-- The Cloudflare preview deployment is not verified; previous runs failed at the D1 migration stage.
+## Phase 1 details
+- Seven sample invoices, session memory only.
+- Add/delete, follow-up state, search/filter.
+- Computed outstanding, overdue and due-soon cards.
+- CSV export and reset.
+- No real login or backend persistence.
