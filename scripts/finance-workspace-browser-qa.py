@@ -136,6 +136,53 @@ def run_workspace(browser, base):
     print("PASS: authenticated API bootstrap, CSV import/export, invoice add/update/delete")
     context.close()
 
+def run_workspace_retry(browser, base):
+    context=browser.new_context(accept_downloads=True)
+    page=context.new_page()
+    errors=[]
+    page.on("pageerror",lambda error:errors.append(str(error)))
+    origin=base
+    server=[{"id":"retry-base","invoice":"RETRY-BASE","customer":"Sample Retry Base","invoiceDate":"2026-11-01","dueDate":"2026-11-10","amount":500,"paid":0,"status":"Not contacted","followup":"","notes":"","currency":"USD"}]
+    attempts={"post":0}
+    def api(route):
+        req=route.request;path=urlparse(req.url).path
+        headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Credentials":"true","Access-Control-Allow-Headers":"Content-Type, X-CSRF-Token","Access-Control-Allow-Methods":"GET,POST,PUT,DELETE,OPTIONS","Vary":"Origin","Content-Type":"application/json"}
+        if req.method=="OPTIONS":route.fulfill(status=204,headers=headers);return
+        if path=="/api/me" and req.method=="GET":route.fulfill(status=200,headers=headers,body=json.dumps({"authenticated":True,"email":"retry@example.invalid","csrfToken":"qa-retry-csrf"}));return
+        if path=="/api/invoices" and req.method=="GET":route.fulfill(status=200,headers=headers,body=json.dumps({"invoices":server}));return
+        if path=="/api/invoices" and req.method=="POST":
+            attempts["post"]+=1
+            if attempts["post"]==1:route.fulfill(status=503,headers=headers,body=json.dumps({"error":"temporary outage"}));return
+            payload=req.post_data_json;payload["id"]="retry-new";server.append(payload);route.fulfill(status=201,headers=headers,body=json.dumps({"invoice":payload}));return
+        match=re.fullmatch(r"/api/invoices/([A-Za-z0-9_-]+)",path)
+        if match and req.method=="PUT":route.fulfill(status=200,headers=headers,body=json.dumps({"updated":True}));return
+        if match and req.method=="DELETE":route.fulfill(status=200,headers=headers,body=json.dumps({"deleted":True}));return
+        route.fulfill(status=404,headers=headers,body=json.dumps({"error":"not found"}))
+    page.route(API_HOST+"/**",api)
+    page.goto(base+"/finance_candidate_live.html",wait_until="load")
+    page.wait_for_function("document.querySelector('main.wrap').style.display !== 'none'")
+    page.locator("#addBtn").click()
+    page.locator("#invoiceForm input[name=invoice]").fill("RETRY-NEW")
+    page.locator("#invoiceForm input[name=customer]").fill("Sample Retry Customer")
+    page.locator("#invoiceForm input[name=invoiceDate]").fill("2026-11-23")
+    page.locator("#invoiceForm input[name=dueDate]").fill("2026-12-01")
+    page.locator("#invoiceForm input[name=amount]").fill("250")
+    page.locator("#invoiceForm input[name=paid]").fill("0")
+    page.locator("#invoiceForm button[type=submit]").click()
+    page.wait_for_function("document.querySelector('#authStatus').textContent.includes('Workspace sync failed')")
+    require(page.locator("#retrySyncBtn").is_visible() and page.locator("#retrySyncBtn").is_enabled(),"Retry button must be visible/enabled after API failure")
+    require(page.locator("#addBtn").is_disabled() and page.locator("#importBtn").is_disabled(),"Workspace edits must lock after sync failure")
+    with page.expect_download() as dl:page.locator("#exportBtn").click()
+    require(dl.value.suggested_filename.endswith(".csv"),"Export must remain available after sync failure")
+    page.locator("#retrySyncBtn").click()
+    page.wait_for_function("document.querySelector('#authStatus').textContent.includes('Workspace sync verified')")
+    require(attempts["post"]>=2 and len(server)==2,"Retry must recover and persist the new invoice")
+    require(page.locator("#invoiceRows tr").count()==2,"Recovered workspace should show both server records")
+    require(page.locator("#retrySyncBtn").is_hidden() and page.locator("#addBtn").is_enabled(),"Controls should unlock after successful retry")
+    require(not errors,"Browser runtime errors during retry QA: "+", ".join(errors))
+    print("PASS: Workspace sync failure locks edits, export remains available, Retry recovers")
+    context.close()
+
 def contract_qa():
     html=(ROOT/"finance_candidate_live.html").read_text(encoding="utf-8")
     worker=(ROOT/"cloudflare/src/worker.js").read_text(encoding="utf-8")
@@ -187,6 +234,7 @@ def main():
             browser=p.chromium.launch(headless=True)
             run_demo(browser,base)
             run_workspace(browser,base)
+            run_workspace_retry(browser,base)
             browser.close()
     finally:
         server.terminate()
