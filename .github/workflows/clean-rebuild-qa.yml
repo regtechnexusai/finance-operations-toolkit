@@ -39,3 +39,5 @@ jobs:
             print(('PASS' if ok else 'FAIL')+' - '+label)
           if not all(checks.values()): raise SystemExit('Smoke checks failed')
           PY
+      - name: Finance demo arithmetic and data regression
+        run: python scripts/finance-demo-regression.py
