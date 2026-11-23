@@ -40,6 +40,7 @@ python3 scripts/validate_mvp.py
 python3 scripts/finance-candidate-sample-qa.py
 python3 scripts/collections-priority-qa.py
 node --check cloudflare/src/worker.js
+node --test cloudflare/tests/worker-api.test.mjs
 python3 scripts/finance-workspace-browser-qa.py
 ```
 
