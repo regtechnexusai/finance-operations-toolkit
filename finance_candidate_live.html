@@ -68,7 +68,7 @@ function lockWorkspaceControls(locked){if(window.financeWorkspaceMode!=="workspa
 async function syncFinanceAPI(){
  if(!window.financeApiBase||!window.financeAuth)return;
  if(apiSyncBusy){apiSyncQueued=true;return}
- apiSyncBusy=true;workspaceSyncFailed=false;if(retryBtn)retryBtn.hidden=true;lockWorkspaceControls(true);
+ apiSyncBusy=true;workspaceSyncFailed=false;if(retryBtn)retryBtn.hidden=true;lockWorkspaceControls(true);authText("Syncing private workspace records...");
  try{
   const base=window.financeApiBase,headers={"content-type":"application/json","x-csrf-token":window.financeAuth.csrfToken};
   const serverList=await fetch(base+"/api/invoices",{credentials:"include",cache:"no-store"});if(!serverList.ok)throw Error("Invoice API read failed");
