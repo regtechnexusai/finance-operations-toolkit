@@ -87,7 +87,7 @@ def run_workspace(browser, base):
         route.fulfill(status=404,headers=headers,body=json.dumps({"error":"not found"}))
     page.route(API_HOST+"/**",api)
     page.goto(base+"/finance_candidate_live.html",wait_until="load")
-    page.wait_for_function("document.querySelector('#workspaceMode').textContent.includes('Authenticated Workspace')")
+    page.wait_for_function("document.querySelector('main.wrap').style.display !== 'none' && document.querySelector('#workspaceMode').textContent.includes('Authenticated Workspace')")
     require(page.locator("#invoiceRows tr").count()==1,"Authenticated invoice list should load from API")
     require(page.locator("#importBtn").is_enabled(),"CSV import must be enabled in authenticated mode")
     require(page.locator("#resetBtn").is_hidden(),"Sample reset must be hidden in authenticated mode")
