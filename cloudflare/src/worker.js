@@ -35,8 +35,25 @@ async function verifyID(jwt,e,expectedNonce){
  if(!ISS.has(c.iss)||!aud.includes(e.GOOGLE_CLIENT_ID)||(aud.length>1&&c.azp!==e.GOOGLE_CLIENT_ID)||!c.sub||!c.email||c.email_verified!==true||!Number.isFinite(c.exp)||c.exp<=now||!Number.isFinite(c.iat)||c.iat>now+60||(c.nbf&&c.nbf>now)||c.nonce!==expectedNonce)throw Error("bad claims");
  return c
 }
-async function start(req,e){const state=rand(24),ver=rand(48),challenge=await sha(ver),u=new URL("https://accounts.google.com/o/oauth2/v2/auth");Object.entries({client_id:e.GOOGLE_CLIENT_ID,redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile",state,code_challenge:challenge,code_challenge_method:"S256",prompt:"select_account"}).forEach(([k,v])=>u.searchParams.set(k,v));return redir(u.toString(),[cookie(STATE_COOKIE,state,OAUTH_TTL),cookie(PKCE_COOKIE,ver,OAUTH_TTL)])}
-async function callback(req,e){const u=new URL(req.url),code=u.searchParams.get("code"),state=u.searchParams.get("state"),saved=ck(req,STATE_COOKIE),ver=ck(req,PKCE_COOKIE),clears=[expired(STATE_COOKIE),expired(PKCE_COOKIE)];if(u.searchParams.get("error")||!code||!state||state!==saved||!ver)return redir(front(e,"/?oauth=failed"),clears);const form=new URLSearchParams({code,client_id:e.GOOGLE_CLIENT_ID,client_secret:e.GOOGLE_CLIENT_SECRET,redirect_uri:e.GOOGLE_REDIRECT_URI,grant_type:"authorization_code",code_verifier:ver});const tr=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:form});if(!tr.ok)return redir(front(e,"/?oauth=failed"),clears);const td=await tr.json();if(!td.id_token)return redir(front(e,"/?oauth=failed"),clears);const c=await verifyID(td.id_token,e),uid="usr_"+await sha(c.sub),existing=await e.DB.prepare("SELECT id FROM users WHERE google_sub=?").bind(c.sub).first();const id=existing?.id||uid;await e.DB.prepare("INSERT INTO users(id,google_sub,email,display_name) VALUES(?,?,?,?) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,display_name=excluded.display_name").bind(id,c.sub,c.email,c.name||null).run();const st=rand(32),hash=await sha(st),expires=new Date(Date.now()+TTL*1000).toISOString();await e.DB.prepare("INSERT INTO sessions(id_hash,user_id,expires_at) VALUES(?,?,?)").bind(hash,id,expires).run();return redir(front(e,"/?oauth=success"),[cookie(SESSION_COOKIE,st,TTL),...clears])}
+async function start(req,e){
+ const state=rand(24),ver=rand(48),nonce=rand(24),challenge=await sha(ver),u=new URL("https://accounts.google.com/o/oauth2/v2/auth");
+ Object.entries({client_id:e.GOOGLE_CLIENT_ID,redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile",state,nonce,code_challenge:challenge,code_challenge_method:"S256",prompt:"select_account"}).forEach(([k,v])=>u.searchParams.set(k,v));
+ return redir(u.toString(),[cookie(STATE_COOKIE,state,OAUTH_TTL),cookie(PKCE_COOKIE,ver,OAUTH_TTL),cookie(NONCE_COOKIE,nonce,OAUTH_TTL)])
+}
+async function callback(req,e){
+ const u=new URL(req.url),code=u.searchParams.get("code"),state=u.searchParams.get("state"),saved=ck(req,STATE_COOKIE),ver=ck(req,PKCE_COOKIE),nonce=ck(req,NONCE_COOKIE),clears=[expired(STATE_COOKIE),expired(PKCE_COOKIE),expired(NONCE_COOKIE)];
+ if(u.searchParams.get("error")||!code||!state||state!==saved||!ver||!nonce)return redir(front(e,"/?oauth=failed"),clears);
+ const form=new URLSearchParams({code,client_id:e.GOOGLE_CLIENT_ID,client_secret:e.GOOGLE_CLIENT_SECRET,redirect_uri:e.GOOGLE_REDIRECT_URI,grant_type:"authorization_code",code_verifier:ver});
+ const tr=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:form});
+ if(!tr.ok)return redir(front(e,"/?oauth=failed"),clears);
+ const td=await tr.json();if(!td.id_token)return redir(front(e,"/?oauth=failed"),clears);
+ const c=await verifyID(td.id_token,e,nonce),uid="usr_"+await sha(c.sub),existing=await e.DB.prepare("SELECT id FROM users WHERE google_sub=?").bind(c.sub).first(),id=existing?.id||uid;
+ await e.DB.prepare("INSERT INTO users(id,google_sub,email,display_name) VALUES(?,?,?,?) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,display_name=excluded.display_name").bind(id,c.sub,c.email,c.name||null).run();
+ const oldSession=ck(req,SESSION_COOKIE);if(oldSession)await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(await sha(oldSession)).run();
+ const st=rand(32),hash=await sha(st),expires=new Date(Date.now()+TTL*1000).toISOString();
+ await e.DB.prepare("INSERT INTO sessions(id_hash,user_id,expires_at) VALUES(?,?,?)").bind(hash,id,expires).run();
+ return redir(front(e,"/?oauth=success"),[cookie(SESSION_COOKIE,st,TTL),...clears])
+}
 async function body(req){try{const t=await req.text();if(t.length>200000)return null;return JSON.parse(t)}catch{return null}}
 function date(s){return typeof s==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s+"T00:00:00Z"))&&new Date(s+"T00:00:00Z").toISOString().slice(0,10)===s}
 function minor(v){if(v===""||v===null||v===undefined)return null;const n=Number(v);return Number.isFinite(n)&&n>=0&&n<=999999999999?Math.round(n*100):null}
