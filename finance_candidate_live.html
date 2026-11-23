@@ -13,9 +13,9 @@
 <section id="authGate" class="panel" style="max-width:720px;margin:24px auto;padding:22px">
 <h2>Preview access</h2><p id="authStatus" class="footnote">Authentication is not configured for this preview yet.</p>
 <div id="authActions"><button id="googleLoginBtn">Sign in with Google</button><button id="authLogoutBtn" class="secondary hidden">Sign out</button></div>
-<p class="footnote">Card-free sign-in uses Google OAuth. In preview, the API host must be configured before login is enabled. Finance records remain stored in this browser only; authentication does not sync or back up invoices.</section>
+<p class="footnote"><strong>Free Demo:</strong> fictional test records only (maximum 10 invoices), memory-only, no CSV import or server sync. <strong>Google Workspace:</strong> server-backed data is shown only after the authenticated invoice API loads. Do not enter real customer data in Demo.</p></section>
 <main class="wrap">
-<div class="toolbar"><label for="asof">Ageing as of</label><input id="asof" type="date"><button id="addBtn">+ Add invoice</button><button class="secondary" id="importBtn">Import CSV</button><input type="file" id="csvFile" accept=".csv,text/csv" hidden><button class="secondary" id="exportBtn">Export CSV</button><button class="secondary" id="resetBtn">Reset sample data</button></div>
+<div id="workspaceMode" class="review" style="margin:0 0 14px">Free Demo — fictional sample records only. Test invoice limit: 10. Demo changes are not saved to a server.</div><div class="toolbar"><label for="asof">Ageing as of</label><input id="asof" type="date"><button id="addBtn">+ Add invoice</button><button class="secondary" id="importBtn">Import CSV</button><input type="file" id="csvFile" accept=".csv,text/csv" hidden><button class="secondary" id="exportBtn">Export CSV</button><button class="secondary" id="resetBtn">Reset sample data</button></div>
 <section class="cards" id="kpis"></section><section class="panel" id="integrityPanel" aria-live="polite"><strong>Data integrity check:</strong> <span id="integrityStatus">Checking…</span></section>
 <div class="grid2"><section class="panel"><h2>Receivables ageing</h2><div class="bars" id="ageBars"></div></section><section class="panel"><h2>Portfolio snapshot</h2><div id="snapshot"></div></section></div>
 <div class="tabs"><button class="tab active" data-tab="invoices">Invoice register</button><button class="tab" data-tab="collections">Collection follow-up</button></div>
@@ -29,18 +29,19 @@
 const FINANCE_API_BASE = "https://api-preview.regtechnexusai.com"; // Preview hostname; demo falls back safely until Worker/DNS are live.
 const authGate=document.getElementById("authGate"),authStatus=document.getElementById("authStatus"),loginBtn=document.getElementById("googleLoginBtn"),logoutBtn=document.getElementById("authLogoutBtn"),financeMain=document.querySelector("main.wrap");
 window.financeApiBase=FINANCE_API_BASE.replace(/\/$/,"");
-window.financeAuth=null;
+window.financeAuth=null;window.financeWorkspaceMode="demo";
 function authText(message){authStatus.textContent=message}
 function authShowMain(visible){financeMain.style.display=visible?"":"none"}
 async function checkFinanceSession(){
- if(!window.financeApiBase){authShowMain(true);authText("Free Demo mode — API not configured. Sample data stays in this browser.");return null}
+ if(!window.financeApiBase){window.financeWorkspaceMode="demo";authShowMain(true);authText("Free Demo — fictional sample records only; API preview is not configured.");loginBtn.disabled=true;return null}
  authShowMain(false);loginBtn.disabled=true;
  try{
   const response=await fetch(window.financeApiBase+"/api/me",{credentials:"include",cache:"no-store"});
-  if(!response.ok){window.financeAuth=null;loginBtn.disabled=false;loginBtn.classList.remove("hidden");logoutBtn.classList.add("hidden");authText("Free Demo is available. Sign in to open your private workspace.");authShowMain(true);return null}
-  window.financeAuth=await response.json();loginBtn.classList.add("hidden");logoutBtn.classList.remove("hidden");
-  authText("Authenticated workspace: "+window.financeAuth.email+". Loading private invoice records…");authShowMain(true);return window.financeAuth;
- }catch(e){authText("API unavailable. Free Demo remains available; authenticated workspace is offline.");loginBtn.disabled=false;authShowMain(true);return null}
+  if(response.status===401){window.financeAuth=null;window.financeWorkspaceMode="demo";loginBtn.disabled=false;loginBtn.classList.remove("hidden");logoutBtn.classList.add("hidden");authText("Free Demo — fictional test data only. Google workspace login is available when the preview API is configured.");authShowMain(true);return null}
+  if(!response.ok)throw new Error("Preview API unavailable");
+  window.financeAuth=await response.json();window.financeWorkspaceMode="workspace";loginBtn.classList.add("hidden");logoutBtn.classList.remove("hidden");
+  authText("Authenticated workspace: "+window.financeAuth.email+". Private records are loading.");authShowMain(false);return window.financeAuth;
+ }catch(e){window.financeAuth=null;window.financeWorkspaceMode="demo";authText("Preview API unavailable. Free Demo only; Google login is temporarily disabled.");loginBtn.disabled=true;loginBtn.classList.remove("hidden");logoutBtn.classList.add("hidden");authShowMain(true);return null}
 }
 loginBtn.onclick=()=>{if(!window.financeApiBase){authText("OAuth is not enabled yet. Cloudflare API host will be configured when deployment is ready.");return}location.href=window.financeApiBase+"/auth/google/start"};
 logoutBtn.onclick=async()=>{if(!window.financeApiBase||!window.financeAuth)return;try{await fetch(window.financeApiBase+"/auth/logout",{method:"POST",credentials:"include",headers:{"content-type":"application/json","x-csrf-token":window.financeAuth.csrfToken}})}finally{window.financeAuth=null;loginBtn.classList.remove("hidden");logoutBtn.classList.add("hidden");authText("Signed out. Free Demo is available.");authShowMain(true);location.reload()}};
