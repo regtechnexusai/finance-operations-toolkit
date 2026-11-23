@@ -138,7 +138,7 @@ def contract_qa():
         ("Workspace data bootstrap", "Private invoice load failed" in html and "lastSyncedRecords=new Map" in html),
         ("Targeted server deletes", "pendingDeleteIds.add" in html and "for(const id of pendingDeleteIds)" in html),
         ("No destructive reconciliation", "desiredKeys" not in html and "for(const remoteRecord of remote" not in html),
-        ("All table event handlers use querySelectorAll", all("$$('[data-"+x+"])" in html for x in ["delete","status","follow","notes"])),
+        ("All table event handlers use querySelectorAll", all("$$('[data-"+x+"]')" in html for x in ["delete","status","follow","notes"])),
         ("OAuth state/PKCE/nonce", all(x in worker for x in ["STATE_COOKIE","PKCE_COOKIE","NONCE_COOKIE","code_challenge_method","verifyID(td.id_token,e,nonce)"])),
         ("CSRF and exact-origin checks", "safeEq(req.headers.get(\"X-CSRF-Token\"),await csrf" in worker and "req.headers.get(\"Origin\")===env.FRONTEND_ORIGIN" in worker),
         ("Tenant scoped invoice queries", "WHERE user_id=?" in worker),
