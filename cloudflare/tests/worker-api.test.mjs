@@ -71,6 +71,8 @@ function request(path,{method="GET",body,token=tokenA,origin=front,csrfHeader=tr
 async function invoke(path,opts={}){env.DB=state.DB;return worker.default.fetch(request(path,opts),env)}
 async function json(res){return await res.json()}
 
+test("health endpoint exposes configuration-presence diagnostics without values",async()=>{state=seed();env.DB=state.DB;const res=await worker.default.fetch(new Request(api+"/health"),env);assert.equal(res.status,200);const data=await json(res);assert.equal(data.configured,true);assert.equal(data.release,"oauth-config-diagnostics-v1");assert.deepEqual(data.checks,{database:true,googleClientId:true,googleClientSecret:true,sessionSigningSecret:true,redirectUri:true,frontendOrigin:true});});
+test("health endpoint pinpoints missing configuration presence",async()=>{state=seed();env.DB=state.DB;const saved=env.GOOGLE_CLIENT_SECRET;delete env.GOOGLE_CLIENT_SECRET;const res=await worker.default.fetch(new Request(api+"/health"),env);assert.equal(res.status,503);const data=await json(res);assert.equal(data.configured,false);assert.equal(data.checks.googleClientSecret,false);assert.equal(data.checks.googleClientId,true);env.GOOGLE_CLIENT_SECRET=saved;});
 test("API is configured and authenticated session profile is returned",async()=>{
  state=seed();const res=await invoke("/api/me");assert.equal(res.status,200);const data=await json(res);assert.equal(data.email,"a@example.invalid");assert.ok(data.csrfToken);
 });
