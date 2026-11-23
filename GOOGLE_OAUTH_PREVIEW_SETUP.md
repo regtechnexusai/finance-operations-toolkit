@@ -35,7 +35,7 @@ These are expected values, not confirmed active hosts.
    ```bash
    npx wrangler d1 migrations apply finance-operations-preview-db --remote --config cloudflare/wrangler.toml
    ```
-4. Confirm tables `users`, `sessions`, `invoices` and invoice indexes exist. Migration 0003 adds case-insensitive invoice-number uniqueness; review existing duplicates before applying if the preview database already contains records.
+4. Confirm tables `users`, `sessions`, `invoices` and invoice indexes exist. Migration 0002 adds invoice-number uniqueness per user; review existing duplicates before applying if the preview database already contains records.
 
 ### D. Worker and secrets
 1. Workers & Pages → Create Worker, or deploy the repository Worker with Wrangler. The Worker name is `finance-operations-api-preview`.
