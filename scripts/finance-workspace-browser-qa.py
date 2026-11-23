@@ -64,6 +64,10 @@ def run_workspace(browser, base):
     server=[{"id":"srv-001","invoice":"WORK-001","customer":"Fictional Workspace Customer","invoiceDate":"2026-11-01","dueDate":"2026-11-10","amount":1250.0,"paid":250.0,"status":"Not contacted","followup":"","notes":"","currency":"USD"}]
     events={"post":0,"put":0,"delete":0}
     requests=[]
+    responses=[]
+    failures=[]
+    page.on("response",lambda response:responses.append(str(response.status)+" "+urlparse(response.url).path))
+    page.on("requestfailed",lambda request:failures.append(request.method+" "+urlparse(request.url).path+" "+str(request.failure)))
     def api(route):
         req=route.request;path=urlparse(req.url).path;requests.append(req.method+" "+path)
         headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Credentials":"true","Access-Control-Allow-Headers":"Content-Type, X-CSRF-Token","Access-Control-Allow-Methods":"GET,POST,PUT,DELETE,OPTIONS","Vary":"Origin","Content-Type":"application/json"}
@@ -111,6 +115,7 @@ def run_workspace(browser, base):
     for _ in range(30):
         if events["put"]>0:break
         time.sleep(0.1)
+    if events["put"]<1: print("Workspace status-update diagnostic: status="+page.locator("#authStatus").inner_text()+"; events="+str(events)+"; requests="+str(requests)+"; responses="+str(responses)+"; failures="+str(failures)+"; pageerrors="+str(errors),flush=True)
     require(events["put"]>=1,"Collection-status change should update the API record")
     page.wait_for_function("document.querySelector('#authStatus').textContent.includes('Workspace sync verified')")
     page.locator("#addBtn").click()
