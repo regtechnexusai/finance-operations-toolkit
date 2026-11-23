@@ -26,6 +26,7 @@ These are expected values, not confirmed active hosts.
 3. Configure it to deploy branch `rebuild/google-login-cloudflare`; no build command is required for this static HTML prototype. Set output directory to the repository root as supported by the Pages setup.
 4. Add custom domain `finance-preview.regtechnexusai.com` and verify HTTPS.
 5. Confirm the preview URL serves `finance_candidate_live.html` and `index.html` redirects to it.
+6. The repository `_headers` file sets basic anti-framing, MIME, referrer, permissions, HSTS and no-store headers on Cloudflare Pages. It does not yet provide a Content Security Policy; the inline-script app needs CSP remediation before production.
 
 ### C. Cloudflare D1
 1. Workers & Pages → D1 → Create database named `finance-operations-preview-db`.
@@ -68,6 +69,11 @@ npx wrangler deploy --config cloudflare/wrangler.toml
 ```
 
 Wrangler prompts for secret values in the terminal. Do not paste them into a GitHub workflow, commit, issue, or ChatGPT message. If any credential from prior chat was exposed, rotate/revoke it before use.
+
+## Rate limiting (required before pilot)
+
+In Cloudflare Security → WAF → Rate limiting rules, configure and test reasonable per-IP limits for `/auth/google/start`, `/auth/google/callback`, and mutating `/api/invoices` routes. Use a preview threshold first to avoid locking out legitimate users. Rate limiting is not implemented in the Worker code itself.
+
 
 ## Preview test gate
 
