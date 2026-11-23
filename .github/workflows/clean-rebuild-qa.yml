@@ -41,3 +41,5 @@ jobs:
           PY
       - name: Finance demo arithmetic and data regression
         run: python scripts/finance-demo-regression.py
+      - name: Preview Worker API unit tests (mocked)
+        run: node --test cloudflare/tests/worker-api.test.mjs
