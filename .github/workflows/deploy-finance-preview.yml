@@ -2,6 +2,15 @@ name: Deploy Finance Toolkit Preview Worker
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/deploy-finance-preview.yml"
+      - "cloudflare/**"
+      - "scripts/validate_mvp.py"
+      - "scripts/finance-candidate-sample-qa.py"
+      - "scripts/collections-priority-qa.py"
 
 permissions:
   contents: read
