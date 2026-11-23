@@ -1,7 +1,7 @@
 // Finance Operations API — OAuth 2.0 + PKCE, signed Google ID tokens, sessions, tenant-scoped invoices.
 const SESSION_COOKIE="__Host-finance_session",STATE_COOKIE="__Host-finance_state",PKCE_COOKIE="__Host-finance_pkce",NONCE_COOKIE="__Host-finance_nonce";
 const TTL=604800, OAUTH_TTL=600, ISS=new Set(["https://accounts.google.com","accounts.google.com"]);
-const H={"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer"};
+const H={"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Strict-Transport-Security":"max-age=31536000"};
 const COLLECTION_STATUSES=new Set(["Not contacted","Contacted","Promise to pay","Disputed","Escalated","Paid"]);
 const json=(d,s=200,h={})=>new Response(JSON.stringify(d),{status:s,headers:{...H,...h}});
 const rand=n=>{const b=new Uint8Array(n);crypto.getRandomValues(b);return btoa(String.fromCharCode(...b)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")};
