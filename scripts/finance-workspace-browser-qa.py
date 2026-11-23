@@ -92,9 +92,13 @@ def run_workspace(browser, base):
     require(page.locator("#importBtn").is_enabled(),"CSV import must be enabled in authenticated mode")
     require(page.locator("#resetBtn").is_hidden(),"Sample reset must be hidden in authenticated mode")
     csv={"name":"workspace-test.csv","mimeType":"text/csv","buffer":b"invoice,customer,invoiceDate,dueDate,amount,paid,status,followup,notes\nWORK-CSV-02,Fictional Import Customer,2026-11-01,2026-11-20,450,0,Not contacted,2026-11-24,QA"}
-    page.once("dialog",lambda d:d.accept())
+    page.on("dialog",lambda d:(print("WORKSPACE DIALOG: "+d.message,flush=True),d.accept()))
     page.locator("#csvFile").set_input_files(csv)
-    page.wait_for_function("document.querySelector('#invoiceRows tr').length===2")
+    try:
+        page.wait_for_function("document.querySelector('#invoiceRows tr').length===2",timeout=5000)
+    except Exception:
+        print("CSV import debug: rows="+str(page.locator("#invoiceRows tr").count())+"; status="+page.locator("#authStatus").inner_text()+"; errors="+str(errors),flush=True)
+        raise
     for _ in range(30):
         if events["post"]>=1:break
         time.sleep(0.1)
