@@ -1,5 +1,6 @@
 name: Finance Workspace Browser and Contract QA
 on:
+  workflow_dispatch:
   push:
     branches: [rebuild/google-login-cloudflare]
     paths:
