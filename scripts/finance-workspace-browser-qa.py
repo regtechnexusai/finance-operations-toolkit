@@ -108,7 +108,7 @@ def run_workspace(browser, base):
         raise
     for _ in range(30):
         if events["post"]>=1:break
-        time.sleep(0.1)
+        page.wait_for_timeout(100)
     if events["post"]!=1: print("Workspace CSV sync diagnostic: status="+page.locator("#authStatus").inner_text()+"; events="+str(events)+"; requests="+str(requests)+"; pageerrors="+str(errors),flush=True)
     require(events["post"]==1,"CSV import should POST exactly one new invoice to API")
     page.wait_for_function("document.querySelector('#authStatus').textContent.includes('Workspace sync verified')")
@@ -116,7 +116,7 @@ def run_workspace(browser, base):
     page.locator("#collectionRows tr").filter(has_text="WORK-001").locator("select[data-status]").select_option(label="Promise to pay")
     for _ in range(30):
         if events["put"]>0:break
-        time.sleep(0.1)
+        page.wait_for_timeout(100)
     if events["put"]<1: print("Workspace status-update diagnostic: status="+page.locator("#authStatus").inner_text()+"; events="+str(events)+"; requests="+str(requests)+"; routeEvents="+str(routeEvents)+"; responses="+str(responses)+"; failures="+str(failures)+"; pageerrors="+str(errors),flush=True)
     require(events["put"]>=1,"Collection-status change should update the API record")
     page.wait_for_function("document.querySelector('#authStatus').textContent.includes('Workspace sync verified')")
@@ -130,7 +130,7 @@ def run_workspace(browser, base):
     page.locator("#invoiceForm button[type=submit]").click()
     for _ in range(30):
         if events["post"]>=2:break
-        time.sleep(0.1)
+        page.wait_for_timeout(100)
     require(events["post"]>=2,"Add invoice should POST to authenticated API")
     page.wait_for_function("document.querySelector('#authStatus').textContent.includes('Workspace sync verified')")
     page.locator(".tab[data-tab=invoices]").click()
@@ -138,7 +138,7 @@ def run_workspace(browser, base):
     page.locator("#invoiceRows tr").filter(has_text="WORK-CSV-02").locator("button[data-delete]").click()
     for _ in range(30):
         if events["delete"]>=1:break
-        time.sleep(0.1)
+        page.wait_for_timeout(100)
     require(events["delete"]>=1,"Delete invoice should DELETE the authenticated API record")
     page.wait_for_function("document.querySelector('#authStatus').textContent.includes('Workspace sync verified')")
     with page.expect_download() as dl:
