@@ -7,13 +7,18 @@ from datetime import date
 APP = Path(__file__).resolve().parents[1] / "app.js"
 AS_OF = date(2026, 11, 23)
 source = APP.read_text(encoding="utf-8")
-match = re.search(r"const initial=\[(.*?)\];", source, re.S)
+match = re.search(r"const\s+initial\s*=\s*\[(.*?)\]\s*;", source, re.S)
 if not match:
     raise SystemExit("FAIL - initial demo dataset not found")
-pattern = re.compile(r'\{id:(\d+),number:"([^"]+)",customer:"([^"]+)",issue:"([^"]+)",due:"([^"]+)",amount:(\d+),paid:(\d+),follow:"([^"]+)"\}')
+pattern = re.compile(
+    r'\{\s*id\s*:\s*(\d+)\s*,\s*number\s*:\s*"([^"]+)"\s*,'
+    r'\s*customer\s*:\s*"([^"]+)"\s*,\s*issue\s*:\s*"([^"]+)"\s*,'
+    r'\s*due\s*:\s*"([^"]+)"\s*,\s*amount\s*:\s*(\d+(?:\.\d+)?)\s*,'
+    r'\s*paid\s*:\s*(\d+(?:\.\d+)?)\s*,\s*follow\s*:\s*"([^"]+)"\s*\}'
+)
 records = [
     {"id": int(i), "number": n, "customer": c, "issue": date.fromisoformat(issue),
-     "due": date.fromisoformat(due), "amount": int(amount), "paid": int(paid), "follow": f}
+     "due": date.fromisoformat(due), "amount": float(amount), "paid": float(paid), "follow": f}
     for i, n, c, issue, due, amount, paid, f in pattern.findall(match.group(1))
 ]
 def check(label, ok):
