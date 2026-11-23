@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Browser smoke tests for Free Demo isolation and authenticated workspace API contract."""
 from __future__ import annotations
-import json, os, re, subprocess, sys, time
+import json, os, re, sqlite3, subprocess, sys, time
 from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
@@ -140,6 +140,7 @@ def contract_qa():
     html=(ROOT/"finance_candidate_live.html").read_text(encoding="utf-8")
     worker=(ROOT/"cloudflare/src/worker.js").read_text(encoding="utf-8")
     migration=(ROOT/"cloudflare/migrations/0003_invoice_number_case_insensitive.sql").read_text(encoding="utf-8")
+    migrations=[(ROOT/"cloudflare/migrations"/name).read_text(encoding="utf-8") for name in ["0001_initial.sql","0002_invoice_number_unique_per_user.sql","0003_invoice_number_case_insensitive.sql"]]
     checks=[
         ("Demo uses sample data only", "let records=sample.map" in html and "localStorage" not in html),
         ("Demo invoice limit", "DEMO_MAX_INVOICES=10" in html),
@@ -160,6 +161,20 @@ def contract_qa():
         print(("PASS" if ok else "FAIL")+": "+name)
         if not ok:failures.append(name)
     if failures:raise AssertionError("Contract QA failures: "+", ".join(failures))
+    db=sqlite3.connect(":memory:")
+    db.executescript("".join(migrations))
+    db.execute("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)",("user-a","google-a","a@example.invalid"))
+    db.execute("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)",("user-b","google-b","b@example.invalid"))
+    base=("id","user_id","invoice_number","customer_name","invoice_date","due_date","amount_minor","paid_minor","currency","collection_status","next_follow_up","notes")
+    values=("one","user-a","INV-1","Sample A","2026-11-01","2026-11-10",10000,0,"USD","Not contacted",None,"")
+    db.execute("INSERT INTO invoices("+",".join(base)+") VALUES("+",".join("?" for _ in base)+")",values)
+    try:
+        db.execute("INSERT INTO invoices("+",".join(base)+") VALUES("+",".join("?" for _ in base)+)",("duplicate","user-a"," inv-1 ","Sample A","2026-11-01","2026-11-10",10000,0,"USD","Not contacted",None,""))
+        raise AssertionError("Case-insensitive invoice duplicate was accepted")
+    except sqlite3.IntegrityError:
+        pass
+    db.execute("INSERT INTO invoices("+",".join(base)+") VALUES("+",".join("?" for _ in base)+)",("two","user-b","INV-1","Sample B","2026-11-01","2026-11-10",10000,0,"USD","Not contacted",None,""))
+    print("PASS: D1 migrations 0001-0003 execute; duplicate invoice case-folding is tenant-scoped")
 
 def main():
     contract_qa()
