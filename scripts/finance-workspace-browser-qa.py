@@ -96,8 +96,7 @@ def run_workspace(browser, base):
     page.locator("#csvFile").set_input_files(csv)
     page.wait_for_function("document.querySelector('#invoiceRows tr').length===2")
     require(events["post"]==1,"CSV import should POST exactly one new invoice to API")
-    page.locator("#collectionRows select[data-status]").first.select_option(label="Promise to pay")
-    page.wait_for_function("window.__dummy===true",timeout=2000) if False else None
+    page.locator("#collectionRows tr").filter(has_text="WORK-001").locator("select[data-status]").select_option(label="Promise to pay")
     for _ in range(30):
         if events["put"]>0:break
         time.sleep(0.1)
@@ -114,7 +113,6 @@ def run_workspace(browser, base):
         if events["post"]>=2:break
         time.sleep(0.1)
     require(events["post"]>=2,"Add invoice should POST to authenticated API")
-    page.locator("#invoiceRows tr").filter(has_text="WORK-CSV-02").locator("button[data-delete]").click()
     page.once("dialog",lambda d:d.accept())
     page.locator("#invoiceRows tr").filter(has_text="WORK-CSV-02").locator("button[data-delete]").click()
     for _ in range(30):
