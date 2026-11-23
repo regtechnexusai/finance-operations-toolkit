@@ -1,0 +1,16 @@
+# Preview-only Cloudflare Worker configuration template.
+# Replace the preview D1 database_id after creating the database in Cloudflare.
+name = "finance-operations-api-preview"
+main = "src/worker.js"
+compatibility_date = "2026-11-23"
+
+[vars]
+APP_ENV = "preview"
+FRONTEND_ORIGIN = "https://finance-preview.regtechnexusai.com"
+GOOGLE_REDIRECT_URI = "https://api-preview.regtechnexusai.com/auth/google/callback"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "finance-operations-preview-db"
+database_id = "REPLACE_WITH_PREVIEW_D1_ID"
+migrations_dir = "migrations"

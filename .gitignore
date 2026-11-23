@@ -1,2 +1,8 @@
 # Generated Cloudflare Pages preview build
 /dist/
+# Local secrets/config — never commit
+cloudflare/.dev.vars
+cloudflare/.env
+.env
+.env.*
+!.env.example
