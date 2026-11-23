@@ -71,7 +71,7 @@ function request(path,{method="GET",body,token=tokenA,origin=front,csrfHeader=tr
 async function invoke(path,opts={}){env.DB=state.DB;return worker.default.fetch(request(path,opts),env)}
 async function json(res){return await res.json()}
 
-test("health endpoint exposes configuration-presence diagnostics without values",async()=>{state=seed();env.DB=state.DB;const res=await worker.default.fetch(new Request(api+"/health"),env);assert.equal(res.status,200);const data=await json(res);assert.equal(data.configured,true);assert.equal(data.release,"oauth-config-diagnostics-v1");assert.deepEqual(data.checks,{database:true,googleClientId:true,googleClientSecret:true,sessionSigningSecret:true,redirectUri:true,frontendOrigin:true});});
+test("health endpoint exposes configuration-presence diagnostics without values",async()=>{state=seed();env.DB=state.DB;const res=await worker.default.fetch(new Request(api+"/health"),env);assert.equal(res.status,200);const data=await json(res);assert.equal(data.configured,true);assert.equal(data.release,"oauth-config-diagnostics-v2");assert.deepEqual(data.checks,{database:true,googleClientId:true,googleClientSecret:true,sessionSigningSecret:true,redirectUri:true,frontendOrigin:true});});
 test("health endpoint pinpoints missing configuration presence",async()=>{state=seed();env.DB=state.DB;const saved=env.GOOGLE_CLIENT_SECRET;delete env.GOOGLE_CLIENT_SECRET;const res=await worker.default.fetch(new Request(api+"/health"),env);assert.equal(res.status,503);const data=await json(res);assert.equal(data.configured,false);assert.equal(data.checks.googleClientSecret,false);assert.equal(data.checks.googleClientId,true);env.GOOGLE_CLIENT_SECRET=saved;});
 test("API is configured and authenticated session profile is returned",async()=>{
  state=seed();const res=await invoke("/api/me");assert.equal(res.status,200);const data=await json(res);assert.equal(data.email,"a@example.invalid");assert.ok(data.csrfToken);
@@ -113,11 +113,37 @@ test("health check returns preview environment",async()=>{
 
 test("health reports not configured without exposing secrets",async()=>{
  state=seed();const incomplete={...env,DB:state.DB,GOOGLE_CLIENT_ID:"",GOOGLE_CLIENT_SECRET:"",SESSION_SIGNING_SECRET:""};
- const res=await worker.default.fetch(new Request(api+"/health"),incomplete);assert.equal(res.status,503);assert.deepEqual(await json(res),{status:"not_configured",environment:"preview",configured:false});
+ const res=await worker.default.fetch(new Request(api+"/health"),incomplete);assert.equal(res.status,503);assert.deepEqual((await json(res)).checks,{database:true,googleClientId:false,googleClientSecret:false,sessionSigningSecret:false,redirectUri:true,frontendOrigin:true});
 });
 
 
-test("mutating requests without an Origin header are rejected",async()=>{
+
+test("OAuth start returns Google redirect with PKCE, state, nonce, and secure cookies",async()=>{
+ state=seed();
+ const res=await invoke("/auth/google/start",{token:null,origin:null});
+ assert.equal(res.status,302);
+ const u=new URL(res.headers.get("Location"));
+ assert.equal(u.origin,"https://accounts.google.com");
+ assert.equal(u.pathname,"/o/oauth2/v2/auth");
+ assert.equal(u.searchParams.get("client_id"),env.GOOGLE_CLIENT_ID);
+ assert.equal(u.searchParams.get("redirect_uri"),env.GOOGLE_REDIRECT_URI);
+ assert.equal(u.searchParams.get("code_challenge_method"),"S256");
+ assert.ok(u.searchParams.get("code_challenge"));
+ assert.ok(u.searchParams.get("state"));
+ assert.ok(u.searchParams.get("nonce"));
+ const cookies=res.headers.get("set-cookie")||"";
+ assert.match(cookies,/__Host-finance_state=.*HttpOnly; Secure; SameSite=Lax/);
+ assert.match(cookies,/__Host-finance_pkce=.*HttpOnly; Secure; SameSite=Lax/);
+ assert.match(cookies,/__Host-finance_nonce=.*HttpOnly; Secure; SameSite=Lax/);
+});
+test("health and CORS normalize trailing slash in FRONTEND_ORIGIN",async()=>{
+ state=seed();const saved=env.FRONTEND_ORIGIN;env.FRONTEND_ORIGIN=front+"/";
+ const res=await invoke("/health",{token:null,origin:front});
+ assert.equal(res.status,200);
+ assert.equal(res.headers.get("Access-Control-Allow-Origin"),front);
+ env.FRONTEND_ORIGIN=saved;
+});
+\ntest("mutating requests without an Origin header are rejected",async()=>{
  state=seed();const res=await invoke("/api/invoices",{method:"POST",origin:null,body:{invoice:"NO-ORIGIN",customer:"C",invoiceDate:"2026-11-01",dueDate:"2026-11-02",amount:100,paid:0,status:"Not contacted",currency:"USD"}});assert.equal(res.status,403);
 });
 test("logout requires CSRF token and does not revoke session on failure",async()=>{
