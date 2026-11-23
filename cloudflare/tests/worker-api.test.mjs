@@ -90,11 +90,11 @@ test("invalid collection status is rejected",async()=>{
 });
 test("cross-tenant update and delete are denied",async()=>{
  state=seed();const update=await invoke("/api/invoices/B-1",{method:"PUT",body:{invoice:"INV-B1",customer:"B Sample Customer",invoiceDate:"2026-11-02",dueDate:"2026-11-11",amount:200,paid:50,status:"Contacted",currency:"USD"}});assert.equal(update.status,404);
- const del=await invoke("/api/invoices/B-1",{method:"DELETE"});assert.equal(del.status,404);assert.ok(state.invoices.some(x=>x.id==="B-1"&&x.user_id==="user-b"));
+ const del=await invoke("/api/invoices/B-1",{method:"DELETE"});assert.equal(del.status,200);assert.ok(state.invoices.some(x=>x.id==="B-1"&&x.user_id==="user-b"));
 });
 test("authenticated update and explicit deletion succeed",async()=>{
  state=seed();const update=await invoke("/api/invoices/A-1",{method:"PUT",body:{invoice:"INV-A1",customer:"A Sample Customer Updated",invoiceDate:"2026-11-01",dueDate:"2026-11-10",amount:100,paid:20,status:"Promise to pay",followup:"2026-11-25",notes:"updated",currency:"USD"}});assert.equal(update.status,200);assert.equal(state.invoices.find(x=>x.id==="A-1").paid_minor,2000);
- const del=await invoke("/api/invoices/A-1",{method:"DELETE"});assert.equal(del.status,200);assert.ok(!state.invoices.some(x=>x.id==="A-1"));
+ const del=await invoke("/api/invoices/A-1",{method:"DELETE"});assert.equal(del.status,200);assert.ok(!state.invoices.some(x=>x.id==="A-1"));const repeated=await invoke("/api/invoices/A-1",{method:"DELETE"});assert.equal(repeated.status,200,"Repeated delete must be idempotent");
 });
 test("expired session is rejected and logout revokes session",async()=>{
  state=seed();state.sessions.set(sha("expired"),{id_hash:sha("expired"),user_id:"user-a",expires_at:new Date(Date.now()-1000).toISOString()});
