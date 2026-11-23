@@ -166,14 +166,15 @@ def contract_qa():
     db.execute("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)",("user-a","google-a","a@example.invalid"))
     db.execute("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)",("user-b","google-b","b@example.invalid"))
     base=("id","user_id","invoice_number","customer_name","invoice_date","due_date","amount_minor","paid_minor","currency","collection_status","next_follow_up","notes")
+    insert_sql="INSERT INTO invoices (" + ", ".join(base) + ") VALUES (" + ", ".join(["?"]*len(base)) + ")"
     values=("one","user-a","INV-1","Sample A","2026-11-01","2026-11-10",10000,0,"USD","Not contacted",None,"")
-    db.execute("INSERT INTO invoices("+",".join(base)+") VALUES("+",".join("?" for _ in base)+")",values)
+    db.execute(insert_sql,values)
     try:
-        db.execute("INSERT INTO invoices("+",".join(base)+") VALUES("+",".join("?" for _ in base)+)",("duplicate","user-a"," inv-1 ","Sample A","2026-11-01","2026-11-10",10000,0,"USD","Not contacted",None,""))
+        db.execute(insert_sql,("duplicate","user-a"," inv-1 ","Sample A","2026-11-01","2026-11-10",10000,0,"USD","Not contacted",None,""))
         raise AssertionError("Case-insensitive invoice duplicate was accepted")
     except sqlite3.IntegrityError:
         pass
-    db.execute("INSERT INTO invoices("+",".join(base)+") VALUES("+",".join("?" for _ in base)+)",("two","user-b","INV-1","Sample B","2026-11-01","2026-11-10",10000,0,"USD","Not contacted",None,""))
+    db.execute(insert_sql,("two","user-b","INV-1","Sample B","2026-11-01","2026-11-10",10000,0,"USD","Not contacted",None,""))
     print("PASS: D1 migrations 0001-0003 execute; duplicate invoice case-folding is tenant-scoped")
 
 def main():
