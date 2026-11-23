@@ -143,7 +143,8 @@ test("health and CORS normalize trailing slash in FRONTEND_ORIGIN",async()=>{
  assert.equal(res.headers.get("Access-Control-Allow-Origin"),front);
  env.FRONTEND_ORIGIN=saved;
 });
-\ntest("mutating requests without an Origin header are rejected",async()=>{
+
+test("mutating requests without an Origin header are rejected",async()=>{
  state=seed();const res=await invoke("/api/invoices",{method:"POST",origin:null,body:{invoice:"NO-ORIGIN",customer:"C",invoiceDate:"2026-11-01",dueDate:"2026-11-02",amount:100,paid:0,status:"Not contacted",currency:"USD"}});assert.equal(res.status,403);
 });
 test("logout requires CSRF token and does not revoke session on failure",async()=>{
