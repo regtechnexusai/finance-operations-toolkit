@@ -113,3 +113,14 @@ test("health reports not configured without exposing secrets",async()=>{
  state=seed();const incomplete={...env,DB:state.DB,GOOGLE_CLIENT_ID:"",GOOGLE_CLIENT_SECRET:"",SESSION_SIGNING_SECRET:""};
  const res=await worker.default.fetch(new Request(api+"/health"),incomplete);assert.equal(res.status,503);assert.deepEqual(await json(res),{status:"not_configured",environment:"preview",configured:false});
 });
+
+
+test("mutating requests without an Origin header are rejected",async()=>{
+ state=seed();const res=await invoke("/api/invoices",{method:"POST",origin:null,body:{invoice:"NO-ORIGIN",customer:"C",invoiceDate:"2026-11-01",dueDate:"2026-11-02",amount:100,paid:0,status:"Not contacted",currency:"USD"}});assert.equal(res.status,403);
+});
+test("logout requires CSRF token and does not revoke session on failure",async()=>{
+ state=seed();const res=await invoke("/auth/logout",{method:"POST",csrfHeader:false});assert.equal(res.status,403);const after=await invoke("/api/me");assert.equal(after.status,200);
+});
+test("invoice deletion cannot affect another tenant when ID is guessed",async()=>{
+ state=seed();const res=await invoke("/api/invoices/B-1",{method:"DELETE"});assert.equal(res.status,200);assert.ok(state.invoices.some(x=>x.id==="B-1"&&x.user_id==="user-b"));
+});
