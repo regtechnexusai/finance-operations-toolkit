@@ -95,6 +95,9 @@ def run_workspace(browser, base):
     page.once("dialog",lambda d:d.accept())
     page.locator("#csvFile").set_input_files(csv)
     page.wait_for_function("document.querySelector('#invoiceRows tr').length===2")
+    for _ in range(30):
+        if events["post"]>=1:break
+        time.sleep(0.1)
     require(events["post"]==1,"CSV import should POST exactly one new invoice to API")
     page.locator("#collectionRows tr").filter(has_text="WORK-001").locator("select[data-status]").select_option(label="Promise to pay")
     for _ in range(30):
