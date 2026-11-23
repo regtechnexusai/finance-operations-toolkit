@@ -108,3 +108,8 @@ test("unapproved origins are rejected",async()=>{
 test("health check returns preview environment",async()=>{
  state=seed();const res=await invoke("/health",{token:null,origin:null});assert.equal(res.status,200);assert.equal((await json(res)).environment,"preview");
 });
+
+test("health reports not configured without exposing secrets",async()=>{
+ state=seed();const incomplete={...env,DB:state.DB,GOOGLE_CLIENT_ID:"",GOOGLE_CLIENT_SECRET:"",SESSION_SIGNING_SECRET:""};
+ const res=await worker.default.fetch(new Request(api+"/health"),incomplete);assert.equal(res.status,503);assert.deepEqual(await json(res),{status:"not_configured",environment:"preview",configured:false});
+});
