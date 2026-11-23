@@ -208,6 +208,7 @@ def contract_qa():
         print(("PASS" if ok else "FAIL")+": "+name)
         if not ok:failures.append(name)
     if failures:raise AssertionError("Contract QA failures: "+", ".join(failures))
+    print("QA revision: retry-lock, case-insensitive D1 migration, and API sync contract")
     db=sqlite3.connect(":memory:")
     db.executescript("".join(migrations))
     db.execute("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)",("user-a","google-a","a@example.invalid"))
