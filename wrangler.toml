@@ -1,0 +1,26 @@
+# Preview-only root configuration.
+# This file makes the preview configuration discoverable when Workers Builds
+# runs "npx wrangler preview" from the repository root (/).
+name = "finance-operations-api-preview"
+main = "cloudflare/src/worker.js"
+compatibility_date = "2026-11-23"
+
+[vars]
+APP_ENV = "preview"
+FRONTEND_ORIGIN = "https://finance-preview.regtechnexusai.com"
+GOOGLE_REDIRECT_URI = "https://api-preview.regtechnexusai.com/auth/google/callback"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "finance-operations-preview-db"
+database_id = "2e16e3a0-59a1-46cc-ab7d-e35488b59f91"
+
+[previews.vars]
+APP_ENV = "preview"
+FRONTEND_ORIGIN = "https://finance-preview.regtechnexusai.com"
+GOOGLE_REDIRECT_URI = "https://api-preview.regtechnexusai.com/auth/google/callback"
+
+[[previews.d1_databases]]
+binding = "DB"
+database_name = "finance-operations-preview-db"
+database_id = "2e16e3a0-59a1-46cc-ab7d-e35488b59f91"
