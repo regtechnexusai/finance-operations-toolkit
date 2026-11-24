@@ -5,41 +5,21 @@ on:
       - rebuild/clean-finance-toolkit
   pull_request:
     branches:
-      - rebuild/clean-finance-toolkit
+      - main
 jobs:
-  clean-demo-qa:
+  clean-demo-and-legacy-qa:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: JavaScript syntax validation
-        run: node --check app.js
-      - name: HTML and feature smoke checks
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          html=Path('index.html').read_text()
-          js=Path('app.js').read_text()
-          css=Path('styles.css').read_text()
-          checks={
-            'invoice table': 'invoiceRows' in html,
-            'demo warning': 'Do not enter real or confidential data' in html,
-            'add invoice form': 'invoiceForm' in html and 'addInvoiceBtn' in html,
-            'CSV export': 'Export CSV' in html and 'text/csv' in js,
-            'search': 'searchInput' in html and 'oninput=render' in js,
-            'filter': 'statusFilter' in html and 'onchange=render' in js,
-            'reset sample': 'resetBtn' in html and 'structuredClone(initial)' in js,
-            'demo session only': 'session-only' in html.lower() or 'session-only' in Path('README.md').read_text().lower(),
-            'responsive CSS': '@media(max-width:760px)' in css,
-            'no OAuth live claim': 'Not activated' in html,
-          }
-          for label,ok in checks.items():
-            print(('PASS' if ok else 'FAIL')+' - '+label)
-          if not all(checks.values()): raise SystemExit('Smoke checks failed')
-          PY
-      - name: Finance demo arithmetic and data regression
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Clean demo and isolated legacy candidate validation
+        run: python scripts/validate_mvp.py
+      - name: Clean demo arithmetic and data regression
         run: python scripts/finance-demo-regression.py
       - name: Preview Worker API unit tests (mocked)
         run: node --test cloudflare/tests/worker-api.test.mjs
