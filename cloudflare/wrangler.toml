@@ -1,4 +1,5 @@
 # Preview-only Cloudflare Worker configuration template.
+# Git-connected preview deployment: config is rooted at the repository root.
 # Replace the preview D1 database_id after creating the database in Cloudflare.
 name = "finance-operations-api-preview"
 main = "src/worker.js"
