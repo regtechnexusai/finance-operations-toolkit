@@ -1,5 +1,6 @@
 # Preview-only Cloudflare Worker configuration template.
 # Cloudflare Workers Builds Preview Base is enabled for preview branches.
+# Cloudflare Workers Builds Preview Base uses /cloudflare as its root directory.
 # Production D1 configuration remains unchanged. Worker Previews use the
 # dedicated preview D1 database configured below.
 name = "finance-operations-api-preview"
