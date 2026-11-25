@@ -215,6 +215,7 @@ def contract_qa():
         ("Schema-aligned finance sessions", "FROM finance_sessions" in worker and "INSERT INTO finance_sessions" in worker),
         ("Schema-aligned invoice columns", all(x in worker for x in ["customer,invoice_date","follow_up_date","created_by"])),
         ("Collection status allowlist", "COLLECTION_STATUSES.has(status)" in worker),
+        ("Case-insensitive duplicate guard uses existing schema", "lower(trim(invoice_number))" in worker),
         ("No obsolete users table dependency", "INSERT INTO users" not in worker and "FROM users" not in worker),
         ("Secret values not hardcoded", not re.search(r"(AIza[0-9A-Za-z_-]{30,}|GOCSPX-[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{30,}|sk-proj-[A-Za-z0-9_-]{30,})",html+worker)),
     ]
@@ -244,7 +245,7 @@ def contract_qa():
         pass
     db.execute("INSERT INTO tenants(id,name) VALUES(?,?)",("another","Another tenant"))
     db.execute("INSERT INTO invoices(id,tenant_id,invoice_number,customer,invoice_date,due_date,amount_minor,created_by) VALUES(?,?,?,?,?,?,?,?)",("two","another","INV-1","Sample B","2026-11-01","2026-11-10",10000,"b@example.invalid"))
-    print("PASS: tenant/RBAC schema, case-insensitive uniqueness, and cross-tenant invoice-number isolation")
+    print("PASS: tenant/RBAC schema and tenant-scoped invoice-number isolation; API performs case-insensitive duplicate guard")
 
 def main():
     contract_qa()
