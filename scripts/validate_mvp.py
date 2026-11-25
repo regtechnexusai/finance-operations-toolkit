@@ -41,7 +41,9 @@ def main():
         "Clean demo JavaScript is present": bool(app.strip()),
         "Clean demo responsive CSS exists": "@media" in css,
     }
-    clean_ok = all(report(label, ok) for label, ok in clean_checks.items())
+    # Evaluate every assertion so a failure never suppresses later QA output.
+    clean_results = [report(label, ok) for label, ok in clean_checks.items()]
+    clean_ok = all(clean_results)
     if APP.exists():
         clean_ok = run(["node", "--check", str(APP)], "Clean demo JavaScript syntax") and clean_ok
     else:
