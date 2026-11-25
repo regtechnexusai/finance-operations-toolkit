@@ -16,7 +16,6 @@ GOOGLE_REDIRECT_URI = "https://api-preview.regtechnexusai.com/auth/google/callba
 binding = "DB"
 database_name = "finance-operations-preview-db"
 database_id = "REPLACE_WITH_PREVIEW_D1_ID"
-migrations_dir = "migrations"
 
 # Worker Previews do not inherit top-level production settings.
 # This binding uses the Preview D1 database ID confirmed by the failed
