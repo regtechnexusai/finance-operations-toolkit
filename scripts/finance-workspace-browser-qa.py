@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-API_HOST = "https://api-preview.regtechnexusai.com"
+API_HOST = "https://finance-operations-api-preview.regtechnexusai.workers.dev"
 PORT = 8765
 
 def require(condition, message):
