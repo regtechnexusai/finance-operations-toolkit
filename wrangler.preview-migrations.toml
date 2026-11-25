@@ -1,0 +1,7 @@
+# Migration-only configuration for the isolated Finance Toolkit Preview D1 database.
+# Apply only after verifying this database ID in the intended Cloudflare account.
+[[d1_databases]]
+binding = "PREVIEW_DB"
+database_name = "finance-operations-preview-db"
+database_id = "2e16e3a0-59a1-46cc-ab7d-e35488b59f91"
+migrations_dir = "cloudflare/migrations"
