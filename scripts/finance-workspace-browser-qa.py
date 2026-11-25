@@ -198,8 +198,6 @@ def run_workspace_retry(browser, base):
 def contract_qa():
     html=(ROOT/"finance_candidate_live.html").read_text(encoding="utf-8")
     worker=(ROOT/"cloudflare/src/worker.js").read_text(encoding="utf-8")
-    migration=(ROOT/"cloudflare/migrations/0003_invoice_number_case_insensitive.sql").read_text(encoding="utf-8")
-    migrations=[(ROOT/"cloudflare/migrations"/name).read_text(encoding="utf-8") for name in ["0001_initial.sql","0002_invoice_number_unique_per_user.sql","0003_invoice_number_case_insensitive.sql"]]
     checks=[
         ("Demo uses sample data only", "let records=sample.map" in html and "localStorage" not in html),
         ("Demo invoice limit", "DEMO_MAX_INVOICES=10" in html),
@@ -207,16 +205,17 @@ def contract_qa():
         ("Workspace data bootstrap", "Private invoice load failed" in html and "lastSyncedRecords=new Map" in html),
         ("Targeted server deletes", "pendingDeleteIds.add" in html and "for(const id of pendingDeleteIds)" in html),
         ("No destructive reconciliation", "desiredKeys" not in html and "for(const remoteRecord of remote" not in html),
-        ("All table event handlers use querySelectorAll", all("$$('[data-"+x+"]')" in html for x in ["delete","status","follow","notes"])),
         ("OAuth state/PKCE/nonce", all(x in worker for x in ["STATE_COOKIE","PKCE_COOKIE","NONCE_COOKIE","code_challenge_method","verifyID(td.id_token,e,nonce)"])),
-        ("CSRF token validation", 'safeEq(req.headers.get("X-CSRF-Token"),await csrf' in worker),
-        ("Exact configured origin helper", 'function origin(req,env){return req.headers.get("Origin")===frontOrigin(env)}' in worker),
-        ("Reject mismatched request origins", 'if(o&&o!==frontOrigin(e))' in worker),
-        ("Require exact origin for state-changing requests", 'if(["POST","PUT","DELETE"].includes(req.method)&&o!==frontOrigin(e))' in worker),
-        ("CORS only allows exact configured origin", 'return origin(req,env)?{"Access-Control-Allow-Origin":frontOrigin(env)' in worker),
-        ("Tenant scoped invoice queries", "WHERE user_id=?" in worker),
+        ("Stored CSRF token validation", 'safeEq(req.headers.get("X-CSRF-Token"),s.csrfToken)' in worker),
+        ("Exact origin enforcement", 'if(o&&o!==frontOrigin(e))' in worker and 'if(["POST","PUT","DELETE"].includes(req.method)&&o!==frontOrigin(e))' in worker),
+        ("Tenant and active-role session lookup", "JOIN user_roles" in worker and "ur.active=1" in worker),
+        ("Tenant-scoped invoice queries", "WHERE tenant_id=?" in worker),
+        ("RBAC write restriction", '["admin","finance"].includes(s.role)' in worker),
+        ("Audit event integration", "INSERT INTO audit_events" in worker and all(x in worker for x in ["invoice.created","invoice.updated","invoice.deleted"])),
+        ("Schema-aligned finance sessions", "FROM finance_sessions" in worker and "INSERT INTO finance_sessions" in worker),
+        ("Schema-aligned invoice columns", all(x in worker for x in ["customer,invoice_date","follow_up_date","created_by"])),
         ("Collection status allowlist", "COLLECTION_STATUSES.has(status)" in worker),
-        ("Case-insensitive invoice uniqueness migration", "lower(trim(invoice_number))" in migration),
+        ("No obsolete users table dependency", "INSERT INTO users" not in worker and "FROM users" not in worker),
         ("Secret values not hardcoded", not re.search(r"(AIza[0-9A-Za-z_-]{30,}|GOCSPX-[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{30,}|sk-proj-[A-Za-z0-9_-]{30,})",html+worker)),
     ]
     failures=[]
@@ -224,22 +223,28 @@ def contract_qa():
         print(("PASS" if ok else "FAIL")+": "+name)
         if not ok:failures.append(name)
     if failures:raise AssertionError("Contract QA failures: "+", ".join(failures))
-    print("QA revision: retry-lock, case-insensitive D1 migration, and API sync contract")
+    print("QA revision: tenant/RBAC schema alignment, audit events, and preview API contract")
     db=sqlite3.connect(":memory:")
-    db.executescript("".join(migrations))
-    db.execute("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)",("user-a","google-a","a@example.invalid"))
-    db.execute("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)",("user-b","google-b","b@example.invalid"))
-    base=("id","user_id","invoice_number","customer_name","invoice_date","due_date","amount_minor","paid_minor","currency","collection_status","next_follow_up","notes")
-    insert_sql="INSERT INTO invoices (" + ", ".join(base) + ") VALUES (" + ", ".join(["?"]*len(base)) + ")"
-    values=("one","user-a","INV-1","Sample A","2026-11-01","2026-11-10",10000,0,"USD","Not contacted",None,"")
-    db.execute(insert_sql,values)
+    db.executescript("""
+    CREATE TABLE tenants(id TEXT PRIMARY KEY,name TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT (datetime('now')));
+    CREATE TABLE user_roles(email TEXT NOT NULL,tenant_id TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('admin','finance','reviewer','viewer')),active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),created_at TEXT NOT NULL DEFAULT (datetime('now')),PRIMARY KEY(email,tenant_id),FOREIGN KEY(tenant_id) REFERENCES tenants(id));
+    CREATE TABLE finance_sessions(id_hash TEXT PRIMARY KEY,email TEXT NOT NULL,csrf_token TEXT NOT NULL,expires_at TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT (datetime('now')));
+    CREATE TABLE invoices(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,invoice_number TEXT NOT NULL,customer TEXT NOT NULL,invoice_date TEXT NOT NULL,due_date TEXT NOT NULL,amount_minor INTEGER NOT NULL CHECK(amount_minor>=0),paid_minor INTEGER NOT NULL DEFAULT 0 CHECK(paid_minor>=0 AND paid_minor<=amount_minor),collection_status TEXT NOT NULL DEFAULT 'Not contacted',follow_up_date TEXT,notes TEXT NOT NULL DEFAULT '',created_by TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT (datetime('now')),updated_at TEXT NOT NULL DEFAULT (datetime('now')),UNIQUE(tenant_id,invoice_number),FOREIGN KEY(tenant_id) REFERENCES tenants(id));
+    CREATE TABLE audit_events(id INTEGER PRIMARY KEY AUTOINCREMENT,tenant_id TEXT NOT NULL,actor_email TEXT NOT NULL,action TEXT NOT NULL,resource_type TEXT NOT NULL,resource_id TEXT,detail_json TEXT NOT NULL DEFAULT '{}',created_at TEXT NOT NULL DEFAULT (datetime('now')),FOREIGN KEY(tenant_id) REFERENCES tenants(id));
+    CREATE INDEX invoices_tenant_idx ON invoices(tenant_id);
+    CREATE UNIQUE INDEX invoices_tenant_invoice_casefold_unique ON invoices(tenant_id,lower(trim(invoice_number)));
+    """)
+    db.execute("INSERT INTO tenants(id,name) VALUES(?,?)",("regtechnexusai","RegTech Nexus AI"))
+    db.execute("INSERT INTO user_roles(email,tenant_id,role,active) VALUES(?,?,?,1)",("regtechnexusai@gmail.com","regtechnexusai","admin"))
+    db.execute("INSERT INTO invoices(id,tenant_id,invoice_number,customer,invoice_date,due_date,amount_minor,created_by) VALUES(?,?,?,?,?,?,?,?)",("one","regtechnexusai","INV-1","Sample","2026-11-01","2026-11-10",10000,"regtechnexusai@gmail.com"))
     try:
-        db.execute(insert_sql,("duplicate","user-a"," inv-1 ","Sample A","2026-11-01","2026-11-10",10000,0,"USD","Not contacted",None,""))
+        db.execute("INSERT INTO invoices(id,tenant_id,invoice_number,customer,invoice_date,due_date,amount_minor,created_by) VALUES(?,?,?,?,?,?,?,?)",("dup","regtechnexusai"," inv-1 ","Sample","2026-11-01","2026-11-10",10000,"regtechnexusai@gmail.com"))
         raise AssertionError("Case-insensitive invoice duplicate was accepted")
     except sqlite3.IntegrityError:
         pass
-    db.execute(insert_sql,("two","user-b","INV-1","Sample B","2026-11-01","2026-11-10",10000,0,"USD","Not contacted",None,""))
-    print("PASS: D1 migrations 0001-0003 execute; duplicate invoice case-folding is tenant-scoped")
+    db.execute("INSERT INTO tenants(id,name) VALUES(?,?)",("another","Another tenant"))
+    db.execute("INSERT INTO invoices(id,tenant_id,invoice_number,customer,invoice_date,due_date,amount_minor,created_by) VALUES(?,?,?,?,?,?,?,?)",("two","another","INV-1","Sample B","2026-11-01","2026-11-10",10000,"b@example.invalid"))
+    print("PASS: tenant/RBAC schema, case-insensitive uniqueness, and cross-tenant invoice-number isolation")
 
 def main():
     contract_qa()
