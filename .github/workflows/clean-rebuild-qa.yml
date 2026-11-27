@@ -23,3 +23,5 @@ jobs:
         run: python scripts/finance-demo-regression.py
       - name: Preview Worker API unit tests (mocked)
         run: node --test cloudflare/tests/worker-api.test.mjs
+      - name: D1 schema migration and tenant isolation regression
+        run: python scripts/finance-schema-regression.py
