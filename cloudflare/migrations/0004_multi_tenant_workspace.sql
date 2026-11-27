@@ -72,7 +72,7 @@ CREATE TABLE invoices_saas_v1 (
   customer TEXT NOT NULL,
   invoice_date TEXT NOT NULL,
   due_date TEXT NOT NULL,
-  amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+  amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0),
   paid_minor INTEGER NOT NULL DEFAULT 0 CHECK (paid_minor >= 0),
   currency TEXT NOT NULL DEFAULT 'USD',
   collection_status TEXT NOT NULL DEFAULT 'Not contacted',
@@ -108,11 +108,15 @@ SELECT
 FROM invoices i
 JOIN users u ON u.id = i.user_id;
 
+-- Validate tenant-scoped invoice uniqueness before replacing the legacy table.
+-- If legacy records collide after tenant consolidation, migration stops while
+-- the original invoices table is still present for investigation.
+CREATE UNIQUE INDEX invoices_tenant_invoice_casefold_unique
+  ON invoices_saas_v1(tenant_id, lower(trim(invoice_number)));
+
 DROP TABLE invoices;
 ALTER TABLE invoices_saas_v1 RENAME TO invoices;
 
-CREATE UNIQUE INDEX invoices_tenant_invoice_casefold_unique
-  ON invoices(tenant_id, lower(trim(invoice_number)));
 CREATE INDEX invoices_tenant_due_idx
   ON invoices(tenant_id, due_date);
 CREATE INDEX invoices_tenant_created_idx
