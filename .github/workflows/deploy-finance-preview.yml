@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - feat/finance-saas-tenant-schema
     paths:
       - ".github/workflows/deploy-finance-preview.yml"
       - "cloudflare/**"
@@ -61,6 +62,7 @@ jobs:
           python3 scripts/validate_mvp.py
           python3 scripts/finance-candidate-sample-qa.py
           python3 scripts/collections-priority-qa.py
+          python3 scripts/finance-schema-regression.py
 
       - name: Apply preview D1 migrations
         working-directory: cloudflare
