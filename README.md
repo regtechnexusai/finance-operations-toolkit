@@ -1,23 +1,43 @@
-# Finance Operations Toolkit — Clean Rebuild (Phase 1)
+# Finance Operations Toolkit — SaaS Upgrade (Preview Only)
 
-**Current state:** Clean sample-only frontend rebuilt on `rebuild/clean-finance-toolkit`. No backend, authentication, cloud database, or deployment is activated.
+**Current production baseline:** the main branch remains the sample-only Free Demo. It has no live customer authentication or persistent customer financial records.
 
-## Phase 1 — Free Demo
-- Sample invoices are fictional and held in browser memory only.
-- Add/delete demo invoices and change follow-up status.
-- Search and filter invoices; compute balances, overdue and near-due amounts.
-- Export demo CSV.
-- Reset to the seven sample invoices.
-- No CSV import, persistence, API sync, or real customer data.
+**Active development:** feat/finance-saas-tenant-schema — isolated SaaS schema alignment and regression work. No production merge or production database migration is authorised.
 
-## Phase 2 — Secure Workspace (not yet active)
-The future authenticated workspace requires a verified target Cloudflare account, dedicated D1 database, server-side OAuth/session implementation, secure API and security/regression testing. No Google sign-in button is presented as live until it is operational.
+## Existing Free Demo
+- Fictional sample invoices held in browser memory only.
+- Add/delete, search/filter, collection follow-up status and balance/ageing calculations.
+- CSV export and reset.
+- Do not enter real or confidential financial data in Demo mode.
 
-## Deployment ownership
-- Cloudflare target account: **regtechnexusai@gmail.com**
-- Account `rezwana208@gmail.com`: not to be used for this application.
-- `main` remains preserved as the recovery branch.
-- Preview deployment remains blocked until the Cloudflare account and database identifiers are verified.
+## SaaS foundation under preview validation
+- Cloudflare Worker API with Google OAuth/PKCE, hashed opaque sessions and CSRF checks.
+- Tenant-aware invoice API and role checks.
+- D1 schema migration to align the legacy per-user invoice model with the Worker tenant contract.
+- Tenant-scoped invoice uniqueness and append-only audit-event triggers.
+- Automated SQLite migration regression and mocked Worker API tests.
 
-## Safety
-Use sample data only. This prototype is not accounting advice or a production finance system.
+## Important implementation boundaries
+- Preview only. No production deployment, production migration, customer onboarding or real financial data until separately approved.
+- The migration preserves existing invoice records while mapping each legacy user to an initial tenant.
+- Initial membership model supports multiple users in one tenant, with one primary tenant membership per email. Multi-workspace switching and invitation lifecycle are later implementation items.
+- Google OAuth credentials, Cloudflare account ownership, Preview D1 ID and live end-to-end authentication must be verified in the intended regtechnexusai@gmail.com Cloudflare account.
+- Automated Worker tests use mocked D1; they do not establish live D1, OAuth, backup/restore or production security readiness.
+
+## Deployment ownership and safety
+- GitHub repository: regtechnexusai/finance-operations-toolkit
+- Recovery / production branch: main (preserved)
+- Cloudflare target account: regtechnexusai@gmail.com
+- Do not create toolkit resources in rezwana208@gmail.com.
+- Never commit API tokens, OAuth secrets or customer data.
+
+## QA
+Run:
+```bash
+python scripts/validate_mvp.py
+python scripts/finance-demo-regression.py
+python scripts/finance-schema-regression.py
+node --test cloudflare/tests/worker-api.test.mjs
+```
+
+This repository is not yet a production-ready accounting or finance system.
