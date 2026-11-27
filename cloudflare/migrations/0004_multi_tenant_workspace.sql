@@ -11,9 +11,10 @@ CREATE TABLE IF NOT EXISTS tenants (
 );
 
 INSERT OR IGNORE INTO tenants (id, name)
-SELECT 'tenant_' || u.id,
-       COALESCE(NULLIF(trim(u.display_name), ''), u.email)
-FROM users u;
+SELECT 'tenant_' || MIN(u.id),
+       COALESCE(MAX(NULLIF(trim(u.display_name), '')), MIN(u.email))
+FROM users u
+GROUP BY lower(u.email);
 
 CREATE TABLE IF NOT EXISTS user_roles (
   email TEXT PRIMARY KEY COLLATE NOCASE,
@@ -25,8 +26,9 @@ CREATE TABLE IF NOT EXISTS user_roles (
 );
 
 INSERT OR IGNORE INTO user_roles (email, tenant_id, role, active)
-SELECT u.email, 'tenant_' || u.id, 'admin', 1
-FROM users u;
+SELECT MIN(u.email), 'tenant_' || MIN(u.id), 'admin', 1
+FROM users u
+GROUP BY lower(u.email);
 
 CREATE TABLE IF NOT EXISTS finance_sessions (
   id_hash TEXT PRIMARY KEY,
@@ -89,7 +91,7 @@ INSERT INTO invoices_saas_v1 (
 )
 SELECT
   i.id,
-  'tenant_' || i.user_id,
+  'tenant_' || (SELECT MIN(u.id) FROM users u WHERE lower(u.email) = lower((SELECT owner.email FROM users owner WHERE owner.id = i.user_id))),
   i.invoice_number,
   i.customer_name,
   i.invoice_date,
