@@ -16,10 +16,10 @@ GOOGLE_REDIRECT_URI = "https://finance-operations-api-preview.regtechnexusai.wor
 binding = "DB"
 database_name = "finance-operations-preview-db"
 database_id = "REPLACE_WITH_PREVIEW_D1_ID"
+migrations_dir = "migrations_preview"
 
 # Worker Previews do not inherit top-level production settings.
-# This binding uses the Preview D1 database ID confirmed by the failed
-# Wrangler preview log, not the production database placeholder.
+# This binding uses the Preview D1 database ID, not the production database.
 [previews.vars]
 APP_ENV = "preview"
 FRONTEND_ORIGIN = "https://finance-preview.regtechnexusai.com"
@@ -29,3 +29,4 @@ GOOGLE_REDIRECT_URI = "https://finance-operations-api-preview.regtechnexusai.wor
 binding = "DB"
 database_name = "finance-operations-preview-db"
 database_id = "REPLACE_WITH_PREVIEW_D1_ID"
+migrations_dir = "migrations_preview"
