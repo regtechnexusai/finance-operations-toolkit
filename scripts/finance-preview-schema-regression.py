@@ -109,7 +109,7 @@ assert db.execute("PRAGMA foreign_key_check").fetchall() == []
 for role in ("owner", "admin", "finance", "reviewer", "readonly"):
     db.execute(
         "INSERT INTO user_roles(email,tenant_id,role) VALUES(?,?,?)",
-        (role + "@example.test", "tenant_a", role),
+        (role + "-new@example.test", "tenant_a", role),
     )
 try:
     db.execute(
