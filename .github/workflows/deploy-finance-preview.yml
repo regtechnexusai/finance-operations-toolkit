@@ -109,7 +109,7 @@ jobs:
             "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/d1/database/$PREVIEW_D1_ID")"
           if [ "$database_code" != "200" ] || [ "$(jq -r '.success // false' /tmp/cf-d1-database.json)" != "true" ]; then
             echo "Preview D1 database metadata check failed (HTTP $database_code)."
-            jq -r '.errors[]? | "Cloudflare error code: \\(.code); message: \\(.message)"' /tmp/cf-d1-database.json
+            jq -r '.errors[]? | "Cloudflare error code: \(.code); message: \(.message)"' /tmp/cf-d1-database.json
             exit 1
           fi
           echo "Preview D1 database is visible to this token."
