@@ -125,6 +125,19 @@ jobs:
           fi
           echo "Preview D1 access confirmed using a read-only SELECT 1 query."
 
+      - name: Inspect Preview D1 schema and migration history (read-only)
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          export CLOUDFLARE_API_TOKEN="$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '[:space:]')"
+          echo "Preview D1 table inventory and column definitions:"
+          npx --yes wrangler@4 d1 execute finance-operations-preview-db --remote --config wrangler.toml --command "SELECT name, sql FROM sqlite_master WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%' ORDER BY type, name;"
+          echo "Preview D1 migration history, if present:"
+          npx --yes wrangler@4 d1 execute finance-operations-preview-db --remote --config wrangler.toml --command "SELECT * FROM d1_migrations ORDER BY id;" || echo "No readable d1_migrations history table was found."
+
       - name: Apply preview D1 migrations
         working-directory: cloudflare
         env:
