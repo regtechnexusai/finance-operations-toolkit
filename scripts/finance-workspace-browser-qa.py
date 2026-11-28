@@ -210,7 +210,7 @@ def contract_qa():
         ("Exact origin enforcement", 'if(o&&o!==frontOrigin(e))' in worker and 'if(["POST","PUT","DELETE"].includes(req.method)&&o!==frontOrigin(e))' in worker),
         ("Tenant and active-role session lookup", "JOIN user_roles" in worker and "ur.active=1" in worker),
         ("Tenant-scoped invoice queries", "WHERE tenant_id=?" in worker),
-        ("RBAC write restriction", '["admin","finance"].includes(s.role)' in worker),
+        ("RBAC write restriction", '["owner","admin","finance"].includes(s.role)' in worker),
         ("Audit event integration", "INSERT INTO audit_events" in worker and all(x in worker for x in ["invoice.created","invoice.updated","invoice.deleted"])),
         ("Schema-aligned finance sessions", "FROM finance_sessions" in worker and "INSERT INTO finance_sessions" in worker),
         ("Schema-aligned invoice columns", all(x in worker for x in ["customer,invoice_date","follow_up_date","created_by"])),
