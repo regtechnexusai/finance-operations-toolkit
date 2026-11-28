@@ -48,7 +48,7 @@ jobs:
           test -n "$API_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN"; exit 1; }
           test -n "$PREVIEW_D1_ID" || { echo "Missing PREVIEW_D1_DATABASE_ID"; exit 1; }
           if grep -q "REPLACE_WITH_PREVIEW_D1_ID" cloudflare/wrangler.toml; then
-            sed -i "s/REPLACE_WITH_PREVIEW_D1_ID/$PREVIEW_D1_ID/" cloudflare/wrangler.toml
+            sed -i "s/REPLACE_WITH_PREVIEW_D1_ID/$PREVIEW_D1_ID/g" cloudflare/wrangler.toml
           fi
           grep -q 'name = "finance-operations-api-preview"' cloudflare/wrangler.toml
           grep -q 'APP_ENV = "preview"' cloudflare/wrangler.toml
@@ -73,6 +73,36 @@ jobs:
           python3 scripts/finance-candidate-sample-qa.py
           python3 scripts/collections-priority-qa.py
           python3 scripts/finance-schema-regression.py
+
+
+      - name: Cloudflare Preview D1 access preflight (read-only)
+        env:
+          ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PREVIEW_D1_ID: ${{ secrets.PREVIEW_D1_DATABASE_ID }}
+        run: |
+          set -euo pipefail
+          API_TOKEN="$(printf '%s' "$API_TOKEN" | tr -d '[:space:]')"
+          verify_code="$(curl -sS -o /tmp/cf-token-verify.json -w '%{http_code}' \
+            -H "Authorization: Bearer $API_TOKEN" \
+            https://api.cloudflare.com/client/v4/user/tokens/verify)"
+          if [ "$verify_code" != "200" ] || [ "$(jq -r '.success // false' /tmp/cf-token-verify.json)" != "true" ]; then
+            echo "Cloudflare token verification failed (HTTP $verify_code). Check token validity and expiry."
+            jq -r '.errors[]?.message // empty' /tmp/cf-token-verify.json
+            exit 1
+          fi
+          echo "Cloudflare API token is valid."
+          query_code="$(curl -sS -o /tmp/cf-d1-preflight.json -w '%{http_code}' \
+            -X POST "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/d1/database/$PREVIEW_D1_ID/query" \
+            -H "Authorization: Bearer $API_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data '{"sql":"SELECT 1 AS preview_access_check"}')"
+          if [ "$query_code" != "200" ] || [ "$(jq -r '.success // false' /tmp/cf-d1-preflight.json)" != "true" ]; then
+            echo "Preview D1 access check failed (HTTP $query_code). Check Account ID, Preview D1 ID, account resource scope, and D1 Edit permission."
+            jq -r '.errors[]? | "Cloudflare error code: \(.code); message: \(.message)"' /tmp/cf-d1-preflight.json
+            exit 1
+          fi
+          echo "Preview D1 access confirmed using a read-only SELECT 1 query."
 
       - name: Apply preview D1 migrations
         working-directory: cloudflare
