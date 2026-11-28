@@ -12,6 +12,7 @@ on:
       - "scripts/finance-candidate-sample-qa.py"
       - "scripts/collections-priority-qa.py"
       - "scripts/finance-schema-regression.py"
+      - "scripts/finance-preview-schema-regression.py"
   push:
     branches:
       - main
@@ -22,6 +23,8 @@ on:
       - "scripts/validate_mvp.py"
       - "scripts/finance-candidate-sample-qa.py"
       - "scripts/collections-priority-qa.py"
+      - "scripts/finance-schema-regression.py"
+      - "scripts/finance-preview-schema-regression.py"
 
 permissions:
   contents: read
@@ -85,6 +88,7 @@ jobs:
           python3 scripts/finance-candidate-sample-qa.py
           python3 scripts/collections-priority-qa.py
           python3 scripts/finance-schema-regression.py
+          python3 scripts/finance-preview-schema-regression.py
 
 
       - name: Cloudflare Preview D1 access preflight (read-only)
@@ -138,6 +142,45 @@ jobs:
           echo "Preview D1 migration history, if present:"
           npx --yes wrangler@4 d1 execute finance-operations-preview-db --remote --config wrangler.toml --command "SELECT * FROM d1_migrations ORDER BY id;" || echo "No readable d1_migrations history table was found."
 
+      - name: Verify Preview schema is safe to reconcile (read-only)
+        env:
+          ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PREVIEW_D1_ID: ${{ secrets.PREVIEW_D1_DATABASE_ID }}
+        run: |
+          set -euo pipefail
+          API_TOKEN="$(printf '%s' "$API_TOKEN" | tr -d '[:space:]')"
+          endpoint="https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/d1/database/$PREVIEW_D1_ID/query"
+          run_query() {
+            local sql="$1" output="$2"
+            local code
+            code="$(curl -sS -o "$output" -w '%{http_code}' -X POST "$endpoint" \
+              -H "Authorization: Bearer $API_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data "$(jq -n --arg sql "$sql" '{sql:$sql}')")"
+            if [ "$code" != "200" ] || [ "$(jq -r '.success // false' "$output")" != "true" ]; then
+              echo "Read-only Preview D1 safety query failed (HTTP $code)."
+              jq -r '.errors[]?.message // empty' "$output"
+              exit 1
+            fi
+          }
+          run_query "SELECT 'tenants' AS table_name, COUNT(*) AS row_count FROM tenants UNION ALL SELECT 'user_roles', COUNT(*) FROM user_roles UNION ALL SELECT 'finance_sessions', COUNT(*) FROM finance_sessions UNION ALL SELECT 'invoices', COUNT(*) FROM invoices UNION ALL SELECT 'audit_events', COUNT(*) FROM audit_events;" /tmp/preview-row-counts.json
+          echo "Preview row counts:"
+          jq -r '.result[0].results[] | "\(.table_name): \(.row_count)"' /tmp/preview-row-counts.json
+          run_query "SELECT tenant_id, lower(trim(invoice_number)) AS invoice_key, COUNT(*) AS duplicates FROM invoices GROUP BY tenant_id, lower(trim(invoice_number)) HAVING COUNT(*) > 1;" /tmp/preview-invoice-duplicates.json
+          if [ "$(jq '[.result[0].results[]] | length' /tmp/preview-invoice-duplicates.json)" != "0" ]; then
+            echo "::error::Case-insensitive duplicate invoice numbers exist. Migration stopped before any writes."
+            jq '.result[0].results' /tmp/preview-invoice-duplicates.json
+            exit 1
+          fi
+          run_query "SELECT tenant_id, lower(email) AS email_key, COUNT(*) AS duplicates FROM user_roles GROUP BY tenant_id, lower(email) HAVING COUNT(*) > 1;" /tmp/preview-role-duplicates.json
+          if [ "$(jq '[.result[0].results[]] | length' /tmp/preview-role-duplicates.json)" != "0" ]; then
+            echo "::error::Case-insensitive duplicate user-role memberships exist. Migration stopped before any writes."
+            jq '.result[0].results' /tmp/preview-role-duplicates.json
+            exit 1
+          fi
+          echo "PASS: no duplicate invoice keys or duplicate case-insensitive tenant memberships. No database writes were performed."
+          
       - name: Apply preview D1 migrations
         working-directory: cloudflare
         env:
