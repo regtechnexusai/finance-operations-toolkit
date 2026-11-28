@@ -97,7 +97,7 @@ jobs:
           API_TOKEN="$(printf '%s' "$API_TOKEN" | tr -d '[:space:]')"
           verify_code="$(curl -sS -o /tmp/cf-token-verify.json -w '%{http_code}' \
             -H "Authorization: Bearer $API_TOKEN" \
-            https://api.cloudflare.com/client/v4/user/tokens/verify)"
+            https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/tokens/verify)"
           if [ "$verify_code" != "200" ] || [ "$(jq -r '.success // false' /tmp/cf-token-verify.json)" != "true" ]; then
             echo "Cloudflare token verification failed (HTTP $verify_code). Check token validity and expiry."
             jq -r '.errors[]?.message // empty' /tmp/cf-token-verify.json
