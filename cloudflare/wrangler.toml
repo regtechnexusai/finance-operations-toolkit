@@ -15,7 +15,7 @@ GOOGLE_REDIRECT_URI = "https://finance-operations-api-preview.regtechnexusai.wor
 [[d1_databases]]
 binding = "DB"
 database_name = "finance-operations-preview-db"
-database_id = "REPLACE_WITH_PREVIEW_D1_ID"
+database_id = "2e16e3a0-59a1-46cc-ab7d-e35488b59f91"
 migrations_dir = "migrations_preview"
 
 # Worker Previews do not inherit top-level production settings.
@@ -28,5 +28,5 @@ GOOGLE_REDIRECT_URI = "https://finance-operations-api-preview.regtechnexusai.wor
 [[previews.d1_databases]]
 binding = "DB"
 database_name = "finance-operations-preview-db"
-database_id = "REPLACE_WITH_PREVIEW_D1_ID"
+database_id = "2e16e3a0-59a1-46cc-ab7d-e35488b59f91"
 migrations_dir = "migrations_preview"
