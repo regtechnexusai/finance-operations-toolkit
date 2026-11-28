@@ -210,7 +210,7 @@ def contract_qa():
         ("Exact origin enforcement", 'if(o&&o!==frontOrigin(e))' in worker and 'if(["POST","PUT","DELETE"].includes(req.method)&&o!==frontOrigin(e))' in worker),
         ("Tenant and active-role session lookup", "JOIN user_roles" in worker and "ur.active=1" in worker),
         ("Tenant-scoped invoice queries", "WHERE tenant_id=?" in worker),
-        ("RBAC write restriction", '["admin","finance"].includes(s.role)' in worker),
+        ("RBAC write restriction", '["owner","admin","finance"].includes(s.role)' in worker),
         ("Audit event integration", "INSERT INTO audit_events" in worker and all(x in worker for x in ["invoice.created","invoice.updated","invoice.deleted"])),
         ("Schema-aligned finance sessions", "FROM finance_sessions" in worker and "INSERT INTO finance_sessions" in worker),
         ("Schema-aligned invoice columns", all(x in worker for x in ["customer,invoice_date","follow_up_date","created_by"])),
@@ -228,7 +228,7 @@ def contract_qa():
     db=sqlite3.connect(":memory:")
     db.executescript("""
     CREATE TABLE tenants(id TEXT PRIMARY KEY,name TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT (datetime('now')));
-    CREATE TABLE user_roles(email TEXT NOT NULL,tenant_id TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('admin','finance','reviewer','viewer')),active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),created_at TEXT NOT NULL DEFAULT (datetime('now')),PRIMARY KEY(email,tenant_id),FOREIGN KEY(tenant_id) REFERENCES tenants(id));
+    CREATE TABLE user_roles(email TEXT NOT NULL,tenant_id TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('owner','admin','finance','reviewer','readonly')),active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),created_at TEXT NOT NULL DEFAULT (datetime('now')),PRIMARY KEY(email),FOREIGN KEY(tenant_id) REFERENCES tenants(id));
     CREATE TABLE finance_sessions(id_hash TEXT PRIMARY KEY,email TEXT NOT NULL,csrf_token TEXT NOT NULL,expires_at TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT (datetime('now')));
     CREATE TABLE invoices(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,invoice_number TEXT NOT NULL,customer TEXT NOT NULL,invoice_date TEXT NOT NULL,due_date TEXT NOT NULL,amount_minor INTEGER NOT NULL CHECK(amount_minor>=0),paid_minor INTEGER NOT NULL DEFAULT 0 CHECK(paid_minor>=0 AND paid_minor<=amount_minor),collection_status TEXT NOT NULL DEFAULT 'Not contacted',follow_up_date TEXT,notes TEXT NOT NULL DEFAULT '',created_by TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT (datetime('now')),updated_at TEXT NOT NULL DEFAULT (datetime('now')),UNIQUE(tenant_id,invoice_number),FOREIGN KEY(tenant_id) REFERENCES tenants(id));
     CREATE TABLE audit_events(id INTEGER PRIMARY KEY AUTOINCREMENT,tenant_id TEXT NOT NULL,actor_email TEXT NOT NULL,action TEXT NOT NULL,resource_type TEXT NOT NULL,resource_id TEXT,detail_json TEXT NOT NULL DEFAULT '{}',created_at TEXT NOT NULL DEFAULT (datetime('now')),FOREIGN KEY(tenant_id) REFERENCES tenants(id));

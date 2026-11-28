@@ -2,7 +2,7 @@ name: Deploy Finance Toolkit Preview Worker
 
 on:
   workflow_dispatch:
-  push:
+  pull_request:
     branches:
       - main
     paths:
@@ -11,6 +11,20 @@ on:
       - "scripts/validate_mvp.py"
       - "scripts/finance-candidate-sample-qa.py"
       - "scripts/collections-priority-qa.py"
+      - "scripts/finance-schema-regression.py"
+      - "scripts/finance-preview-schema-regression.py"
+  push:
+    branches:
+      - main
+      - feat/finance-saas-tenant-schema
+    paths:
+      - ".github/workflows/deploy-finance-preview.yml"
+      - "cloudflare/**"
+      - "scripts/validate_mvp.py"
+      - "scripts/finance-candidate-sample-qa.py"
+      - "scripts/collections-priority-qa.py"
+      - "scripts/finance-schema-regression.py"
+      - "scripts/finance-preview-schema-regression.py"
 
 permissions:
   contents: read
@@ -37,12 +51,24 @@ jobs:
           test -n "$API_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN"; exit 1; }
           test -n "$PREVIEW_D1_ID" || { echo "Missing PREVIEW_D1_DATABASE_ID"; exit 1; }
           if grep -q "REPLACE_WITH_PREVIEW_D1_ID" cloudflare/wrangler.toml; then
-            sed -i "s/REPLACE_WITH_PREVIEW_D1_ID/$PREVIEW_D1_ID/" cloudflare/wrangler.toml
+            sed -i "s/REPLACE_WITH_PREVIEW_D1_ID/$PREVIEW_D1_ID/g" cloudflare/wrangler.toml
           fi
           grep -q 'name = "finance-operations-api-preview"' cloudflare/wrangler.toml
           grep -q 'APP_ENV = "preview"' cloudflare/wrangler.toml
           if grep -q "REPLACE_WITH_PREVIEW_D1_ID" cloudflare/wrangler.toml; then
             echo "Preview D1 ID replacement failed"; exit 1
+          fi
+
+      - name: Verify injected Cloudflare Account ID (value not printed)
+        env:
+          ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ "$ACCOUNT_ID" = "7707fbddebf7e327a8019e34945d39b7" ]; then
+            echo "PASS: workflow received the expected Cloudflare Account ID."
+          else
+            echo "::error::FAIL: workflow received a different Cloudflare Account ID (value intentionally not printed). Check the preview Environment secret, which can override the repository secret."
+            exit 1
           fi
 
       - name: Setup Node
@@ -61,7 +87,100 @@ jobs:
           python3 scripts/validate_mvp.py
           python3 scripts/finance-candidate-sample-qa.py
           python3 scripts/collections-priority-qa.py
+          python3 scripts/finance-schema-regression.py
+          python3 scripts/finance-preview-schema-regression.py
 
+
+      - name: Cloudflare Preview D1 access preflight (read-only)
+        env:
+          ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PREVIEW_D1_ID: ${{ secrets.PREVIEW_D1_DATABASE_ID }}
+        run: |
+          set -euo pipefail
+          API_TOKEN="$(printf '%s' "$API_TOKEN" | tr -d '[:space:]')"
+          verify_code="$(curl -sS -o /tmp/cf-token-verify.json -w '%{http_code}' \
+            -H "Authorization: Bearer $API_TOKEN" \
+            https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/tokens/verify)"
+          if [ "$verify_code" != "200" ] || [ "$(jq -r '.success // false' /tmp/cf-token-verify.json)" != "true" ]; then
+            echo "Cloudflare token verification failed (HTTP $verify_code). Check token validity and expiry."
+            jq -r '.errors[]?.message // empty' /tmp/cf-token-verify.json
+            exit 1
+          fi
+          echo "Cloudflare API token is valid."
+          database_code="$(curl -sS -o /tmp/cf-d1-database.json -w '%{http_code}' \
+            -H "Authorization: Bearer $API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/d1/database/$PREVIEW_D1_ID")"
+          if [ "$database_code" != "200" ] || [ "$(jq -r '.success // false' /tmp/cf-d1-database.json)" != "true" ]; then
+            echo "Preview D1 database metadata check failed (HTTP $database_code)."
+            jq -r '.errors[]? | "Cloudflare error code: \(.code); message: \(.message)"' /tmp/cf-d1-database.json
+            exit 1
+          fi
+          echo "Preview D1 database is visible to this token."
+          query_code="$(curl -sS -o /tmp/cf-d1-preflight.json -w '%{http_code}' \
+            -X POST "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/d1/database/$PREVIEW_D1_ID/query" \
+            -H "Authorization: Bearer $API_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data '{"sql":"SELECT 1 AS preview_access_check"}')"
+          if [ "$query_code" != "200" ] || [ "$(jq -r '.success // false' /tmp/cf-d1-preflight.json)" != "true" ]; then
+            echo "Preview D1 access check failed (HTTP $query_code). Check Account ID, Preview D1 ID, account resource scope, and D1 Edit permission."
+            jq -r '.errors[]? | "Cloudflare error code: \(.code); message: \(.message)"' /tmp/cf-d1-preflight.json
+            exit 1
+          fi
+          echo "Preview D1 access confirmed using a read-only SELECT 1 query."
+
+      - name: Inspect Preview D1 schema and migration history (read-only)
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          export CLOUDFLARE_API_TOKEN="$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '[:space:]')"
+          echo "Preview D1 table inventory and column definitions:"
+          npx --yes wrangler@4 d1 execute finance-operations-preview-db --remote --config wrangler.toml --command "SELECT name, sql FROM sqlite_master WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%' ORDER BY type, name;"
+          echo "Preview D1 migration history, if present:"
+          npx --yes wrangler@4 d1 execute finance-operations-preview-db --remote --config wrangler.toml --command "SELECT * FROM d1_migrations ORDER BY id;" || echo "No readable d1_migrations history table was found."
+
+      - name: Verify Preview schema is safe to reconcile (read-only)
+        env:
+          ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PREVIEW_D1_ID: ${{ secrets.PREVIEW_D1_DATABASE_ID }}
+        run: |
+          set -euo pipefail
+          API_TOKEN="$(printf '%s' "$API_TOKEN" | tr -d '[:space:]')"
+          endpoint="https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/d1/database/$PREVIEW_D1_ID/query"
+          run_query() {
+            local sql="$1" output="$2"
+            local code
+            code="$(curl -sS -o "$output" -w '%{http_code}' -X POST "$endpoint" \
+              -H "Authorization: Bearer $API_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data "$(jq -n --arg sql "$sql" '{sql:$sql}')")"
+            if [ "$code" != "200" ] || [ "$(jq -r '.success // false' "$output")" != "true" ]; then
+              echo "Read-only Preview D1 safety query failed (HTTP $code)."
+              jq -r '.errors[]?.message // empty' "$output"
+              exit 1
+            fi
+          }
+          run_query "SELECT 'tenants' AS table_name, COUNT(*) AS row_count FROM tenants UNION ALL SELECT 'user_roles', COUNT(*) FROM user_roles UNION ALL SELECT 'finance_sessions', COUNT(*) FROM finance_sessions UNION ALL SELECT 'invoices', COUNT(*) FROM invoices UNION ALL SELECT 'audit_events', COUNT(*) FROM audit_events;" /tmp/preview-row-counts.json
+          echo "Preview row counts:"
+          jq -r '.result[0].results[] | "\(.table_name): \(.row_count)"' /tmp/preview-row-counts.json
+          run_query "SELECT tenant_id, lower(trim(invoice_number)) AS invoice_key, COUNT(*) AS duplicates FROM invoices GROUP BY tenant_id, lower(trim(invoice_number)) HAVING COUNT(*) > 1;" /tmp/preview-invoice-duplicates.json
+          if [ "$(jq '[.result[0].results[]] | length' /tmp/preview-invoice-duplicates.json)" != "0" ]; then
+            echo "::error::Case-insensitive duplicate invoice numbers exist. Migration stopped before any writes."
+            jq '.result[0].results' /tmp/preview-invoice-duplicates.json
+            exit 1
+          fi
+          run_query "SELECT tenant_id, lower(email) AS email_key, COUNT(*) AS duplicates FROM user_roles GROUP BY tenant_id, lower(email) HAVING COUNT(*) > 1;" /tmp/preview-role-duplicates.json
+          if [ "$(jq '[.result[0].results[]] | length' /tmp/preview-role-duplicates.json)" != "0" ]; then
+            echo "::error::Case-insensitive duplicate user-role memberships exist. Migration stopped before any writes."
+            jq '.result[0].results' /tmp/preview-role-duplicates.json
+            exit 1
+          fi
+          echo "PASS: no duplicate invoice keys or duplicate case-insensitive tenant memberships. No database writes were performed."
+          
       - name: Apply preview D1 migrations
         working-directory: cloudflare
         env:
