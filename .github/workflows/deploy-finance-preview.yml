@@ -56,6 +56,18 @@ jobs:
             echo "Preview D1 ID replacement failed"; exit 1
           fi
 
+      - name: Verify injected Cloudflare Account ID (value not printed)
+        env:
+          ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ "$ACCOUNT_ID" = "7707fbddebf7e327a8019e34945d39b7" ]; then
+            echo "PASS: workflow received the expected Cloudflare Account ID."
+          else
+            echo "::error::FAIL: workflow received a different Cloudflare Account ID (value intentionally not printed). Check the preview Environment secret, which can override the repository secret."
+            exit 1
+          fi
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
