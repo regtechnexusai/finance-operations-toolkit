@@ -1,0 +1,191 @@
+-- Finance Operations Toolkit (FOT) payment ledger — REVIEW DRAFT ONLY
+-- Preconditions: the canonical tenant schema must exist (tenants, user_roles),
+-- and the preview migration chain must be reconciled and rehearsed.
+-- This file is intentionally outside migrations/ and migrations_preview/.
+-- DO NOT apply to any D1 database until separately reviewed and approved.
+--
+-- Design invariants:
+-- * FOT-only payment records; no cross-product references.
+-- * Amounts are integer minor units; currency is explicit.
+-- * Client input cannot set verified/paid/entitlement status.
+-- * One unique reference per payment request.
+-- * State changes are append-only events.
+-- * Entitlements are created only after cleared funds + authorised verification.
+
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS fot_payment_requests (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  customer_user_id TEXT,
+  customer_email TEXT NOT NULL COLLATE NOCASE,
+  plan_code TEXT NOT NULL,
+  plan_term TEXT NOT NULL CHECK (plan_term IN ('monthly','annual','one_time')),
+  amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+  currency TEXT NOT NULL CHECK (length(currency) = 3 AND currency = upper(currency)),
+  payment_region TEXT NOT NULL CHECK (payment_region IN ('BD','INT')),
+  payment_method TEXT NOT NULL CHECK (payment_method IN ('bank_transfer_local','bank_transfer_international')),
+  payment_reference TEXT NOT NULL UNIQUE,
+  bank_profile_version TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'awaiting_payment'
+    CHECK (status IN (
+      'awaiting_payment','evidence_submitted','under_review','verified',
+      'rejected','expired','cancelled','refund_pending','refunded','reversed'
+    )),
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  CHECK (
+    (payment_region = 'BD' AND payment_method = 'bank_transfer_local') OR
+    (payment_region = 'INT' AND payment_method = 'bank_transfer_international')
+  )
+);
+
+CREATE INDEX IF NOT EXISTS fot_payment_requests_tenant_created_idx
+  ON fot_payment_requests(tenant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS fot_payment_requests_customer_idx
+  ON fot_payment_requests(tenant_id, customer_email, created_at DESC);
+CREATE INDEX IF NOT EXISTS fot_payment_requests_status_idx
+  ON fot_payment_requests(status, expires_at);
+
+CREATE TABLE IF NOT EXISTS fot_payment_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  payment_request_id TEXT NOT NULL REFERENCES fot_payment_requests(id),
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  actor_type TEXT NOT NULL CHECK (actor_type IN ('customer','reviewer','system')),
+  actor_id TEXT,
+  event_type TEXT NOT NULL,
+  from_status TEXT,
+  to_status TEXT,
+  reason TEXT,
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS fot_payment_events_request_idx
+  ON fot_payment_events(payment_request_id, created_at);
+CREATE INDEX IF NOT EXISTS fot_payment_events_tenant_idx
+  ON fot_payment_events(tenant_id, created_at DESC);
+
+CREATE TRIGGER IF NOT EXISTS fot_payment_events_no_update
+BEFORE UPDATE ON fot_payment_events
+BEGIN
+  SELECT RAISE(ABORT, 'FOT payment events are append-only');
+END;
+CREATE TRIGGER IF NOT EXISTS fot_payment_events_no_delete
+BEFORE DELETE ON fot_payment_events
+BEGIN
+  SELECT RAISE(ABORT, 'FOT payment events are append-only');
+END;
+
+CREATE TABLE IF NOT EXISTS fot_payment_evidence (
+  id TEXT PRIMARY KEY,
+  payment_request_id TEXT NOT NULL REFERENCES fot_payment_requests(id),
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  storage_object_key TEXT NOT NULL UNIQUE,
+  content_sha256 TEXT NOT NULL,
+  content_type TEXT NOT NULL,
+  file_size_bytes INTEGER NOT NULL CHECK (file_size_bytes > 0),
+  submitted_by TEXT NOT NULL,
+  submitted_at TEXT NOT NULL DEFAULT (datetime('now')),
+  review_status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (review_status IN ('pending','accepted','rejected','quarantined')),
+  reviewed_by TEXT,
+  reviewed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS fot_payment_evidence_request_idx
+  ON fot_payment_evidence(payment_request_id, submitted_at DESC);
+
+CREATE TABLE IF NOT EXISTS fot_bank_reconciliation (
+  id TEXT PRIMARY KEY,
+  payment_request_id TEXT NOT NULL REFERENCES fot_payment_requests(id),
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  bank_transaction_fingerprint TEXT NOT NULL UNIQUE,
+  bank_transaction_reference_masked TEXT,
+  credited_amount_minor INTEGER NOT NULL CHECK (credited_amount_minor >= 0),
+  credited_currency TEXT NOT NULL CHECK (length(credited_currency) = 3),
+  credited_at TEXT NOT NULL,
+  funds_cleared INTEGER NOT NULL DEFAULT 0 CHECK (funds_cleared IN (0,1)),
+  match_status TEXT NOT NULL DEFAULT 'unmatched'
+    CHECK (match_status IN ('unmatched','matched','partial','excess','duplicate','reversed','exception')),
+  reconciled_by TEXT,
+  reconciled_at TEXT,
+  notes TEXT
+);
+CREATE INDEX IF NOT EXISTS fot_bank_reconciliation_request_idx
+  ON fot_bank_reconciliation(payment_request_id, credited_at DESC);
+CREATE INDEX IF NOT EXISTS fot_bank_reconciliation_tenant_idx
+  ON fot_bank_reconciliation(tenant_id, credited_at DESC);
+
+CREATE TABLE IF NOT EXISTS fot_refunds (
+  id TEXT PRIMARY KEY,
+  payment_request_id TEXT NOT NULL REFERENCES fot_payment_requests(id),
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+  currency TEXT NOT NULL CHECK (length(currency) = 3),
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'requested'
+    CHECK (status IN ('requested','approved','processing','completed','rejected','failed')),
+  requested_by TEXT NOT NULL,
+  approved_by TEXT,
+  completed_at TEXT,
+  bank_reference_masked TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  CHECK (approved_by IS NULL OR approved_by <> requested_by)
+);
+CREATE INDEX IF NOT EXISTS fot_refunds_request_idx
+  ON fot_refunds(payment_request_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS fot_subscription_entitlements (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  customer_email TEXT NOT NULL COLLATE NOCASE,
+  payment_request_id TEXT NOT NULL UNIQUE REFERENCES fot_payment_requests(id),
+  plan_code TEXT NOT NULL,
+  starts_at TEXT NOT NULL,
+  ends_at TEXT,
+  status TEXT NOT NULL CHECK (status IN ('active','expired','suspended','revoked')),
+  activated_by TEXT NOT NULL,
+  activated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS fot_entitlements_tenant_customer_idx
+  ON fot_subscription_entitlements(tenant_id, customer_email, status);
+
+CREATE TABLE IF NOT EXISTS fot_admin_audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  actor_email TEXT NOT NULL,
+  action TEXT NOT NULL,
+  resource_type TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  detail_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS fot_admin_audit_tenant_idx
+  ON fot_admin_audit(tenant_id, created_at DESC);
+CREATE TRIGGER IF NOT EXISTS fot_admin_audit_no_update
+BEFORE UPDATE ON fot_admin_audit
+BEGIN
+  SELECT RAISE(ABORT, 'FOT admin audit is append-only');
+END;
+CREATE TRIGGER IF NOT EXISTS fot_admin_audit_no_delete
+BEFORE DELETE ON fot_admin_audit
+BEGIN
+  SELECT RAISE(ABORT, 'FOT admin audit is append-only');
+END;
+
+-- Important application-level gates still required:
+-- 1. Derive tenant_id from a verified active membership; never trust request body.
+-- 2. Derive amount/plan/currency from server-owned pricing configuration.
+-- 3. Enforce legal status transitions in a transaction and append an event for each.
+-- 4. Require unique idempotency key for request creation and bank-credit ingestion.
+-- 5. Verify amount, currency, beneficiary, bank credit and cleared status server-side.
+-- 6. Reject/quarantine partial, excess, duplicate, reversed and unmatched credits.
+-- 7. Activate entitlement only after cleared funds are reconciled and an authorised
+--    reviewer approves; enforce this gate in server code/transaction, not UI.
+-- 8. Store evidence only in private object storage; never expose object keys publicly.
+-- 9. Do not store full account numbers, SWIFT details, credentials or raw bank statements
+--    in this schema. Bank profile details belong in private server-side configuration.
+-- 10. This schema does not create a gateway, collect money, send bank instructions,
+--     validate bank account permission, or enable any payment route.
