@@ -241,7 +241,7 @@ CREATE TRIGGER IF NOT EXISTS fot_refund_insert_guard
 BEFORE INSERT ON fot_refunds
 WHEN NOT EXISTS (SELECT 1 FROM fot_payment_requests p
  WHERE p.id=NEW.payment_request_id AND p.tenant_id=NEW.tenant_id
- AND p.status='verified' AND p.currency=NEW.currency AND NEW.amount_minor<=p.amount_minor)
+ AND p.status IN ('verified','refund_pending') AND p.currency=NEW.currency AND NEW.amount_minor<=p.amount_minor)
 BEGIN SELECT RAISE(ABORT,'Refund requires verified payment and matching currency'); END;
 
 CREATE TRIGGER IF NOT EXISTS fot_refund_insert_cumulative_limit
