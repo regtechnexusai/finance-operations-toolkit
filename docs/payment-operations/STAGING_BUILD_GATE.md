@@ -19,6 +19,7 @@ Status: HOLD implementation until the preview schema path and tenant context are
 - Reconcile the exact OAuth callback URI with the deployed Worker and Google Cloud OAuth client configuration without exposing credentials.
 - Add FOT-local payment tables only after the schema and tenant model pass the above gates. Keep payment states server-controlled; entitlements must remain inactive until cleared funds are reconciled and an authorised reviewer verifies the payment.
 - Add tests for idempotency, duplicate references/transactions, amount tampering, cross-tenant access, partial/excess/reversed/refunded transfers, and no entitlement activation before verification.
+- Add database tests for financial-term immutability, entitlement revocation before reversal/refund, matching refund currency, and cumulative refund caps on insert/update.
 - Run tests only against local/disposable or explicitly designated preview resources. No production D1, secrets, bank account data or public payment instructions.
 
 ## Current decision
