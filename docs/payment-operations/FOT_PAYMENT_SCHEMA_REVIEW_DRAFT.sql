@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS fot_payment_requests (
   )
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS fot_payment_requests_id_tenant_uq
+  ON fot_payment_requests(id, tenant_id);
+
 CREATE INDEX IF NOT EXISTS fot_payment_requests_tenant_created_idx
   ON fot_payment_requests(tenant_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS fot_payment_requests_customer_idx
@@ -61,6 +64,16 @@ CREATE TABLE IF NOT EXISTS fot_payment_events (
   metadata_json TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TRIGGER IF NOT EXISTS fot_payment_events_tenant_match
+BEFORE INSERT ON fot_payment_events
+WHEN NOT EXISTS (
+  SELECT 1 FROM fot_payment_requests p
+  WHERE p.id = NEW.payment_request_id AND p.tenant_id = NEW.tenant_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Payment event tenant must match payment request tenant');
+END;
+
 CREATE INDEX IF NOT EXISTS fot_payment_events_request_idx
   ON fot_payment_events(payment_request_id, created_at);
 CREATE INDEX IF NOT EXISTS fot_payment_events_tenant_idx
@@ -92,6 +105,15 @@ CREATE TABLE IF NOT EXISTS fot_payment_evidence (
   reviewed_by TEXT,
   reviewed_at TEXT
 );
+CREATE TRIGGER IF NOT EXISTS fot_payment_evidence_tenant_match
+BEFORE INSERT ON fot_payment_evidence
+WHEN NOT EXISTS (
+  SELECT 1 FROM fot_payment_requests p
+  WHERE p.id = NEW.payment_request_id AND p.tenant_id = NEW.tenant_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Evidence tenant must match payment request tenant');
+END;
 CREATE INDEX IF NOT EXISTS fot_payment_evidence_request_idx
   ON fot_payment_evidence(payment_request_id, submitted_at DESC);
 
@@ -111,6 +133,15 @@ CREATE TABLE IF NOT EXISTS fot_bank_reconciliation (
   reconciled_at TEXT,
   notes TEXT
 );
+CREATE TRIGGER IF NOT EXISTS fot_bank_reconciliation_tenant_match
+BEFORE INSERT ON fot_bank_reconciliation
+WHEN NOT EXISTS (
+  SELECT 1 FROM fot_payment_requests p
+  WHERE p.id = NEW.payment_request_id AND p.tenant_id = NEW.tenant_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Reconciliation tenant must match payment request tenant');
+END;
 CREATE INDEX IF NOT EXISTS fot_bank_reconciliation_request_idx
   ON fot_bank_reconciliation(payment_request_id, credited_at DESC);
 CREATE INDEX IF NOT EXISTS fot_bank_reconciliation_tenant_idx
@@ -132,6 +163,15 @@ CREATE TABLE IF NOT EXISTS fot_refunds (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   CHECK (approved_by IS NULL OR approved_by <> requested_by)
 );
+CREATE TRIGGER IF NOT EXISTS fot_refunds_tenant_match
+BEFORE INSERT ON fot_refunds
+WHEN NOT EXISTS (
+  SELECT 1 FROM fot_payment_requests p
+  WHERE p.id = NEW.payment_request_id AND p.tenant_id = NEW.tenant_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Refund tenant must match payment request tenant');
+END;
 CREATE INDEX IF NOT EXISTS fot_refunds_request_idx
   ON fot_refunds(payment_request_id, created_at DESC);
 
@@ -148,6 +188,77 @@ CREATE TABLE IF NOT EXISTS fot_subscription_entitlements (
   activated_at TEXT NOT NULL DEFAULT (datetime('now')),
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TRIGGER IF NOT EXISTS fot_entitlements_tenant_match
+BEFORE INSERT ON fot_subscription_entitlements
+WHEN NOT EXISTS (
+  SELECT 1 FROM fot_payment_requests p
+  WHERE p.id = NEW.payment_request_id
+    AND p.tenant_id = NEW.tenant_id
+    AND p.customer_email = NEW.customer_email COLLATE NOCASE
+    AND p.plan_code = NEW.plan_code
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Entitlement must match payment tenant, customer and plan');
+END;
+
+CREATE TRIGGER IF NOT EXISTS fot_entitlement_active_requires_verified_cleared_funds
+BEFORE INSERT ON fot_subscription_entitlements
+WHEN NEW.status = 'active'
+ AND NOT EXISTS (
+  SELECT 1
+  FROM fot_payment_requests p
+  JOIN fot_bank_reconciliation r
+    ON r.payment_request_id = p.id
+   AND r.tenant_id = p.tenant_id
+  WHERE p.id = NEW.payment_request_id
+    AND p.tenant_id = NEW.tenant_id
+    AND p.status = 'verified'
+    AND r.match_status = 'matched'
+    AND r.funds_cleared = 1
+    AND r.credited_amount_minor = p.amount_minor
+    AND r.credited_currency = p.currency
+ )
+BEGIN
+  SELECT RAISE(ABORT, 'Active entitlement requires verified payment and exact cleared reconciliation');
+END;
+
+CREATE TRIGGER IF NOT EXISTS fot_entitlement_active_update_requires_verified_cleared_funds
+BEFORE UPDATE OF status, payment_request_id, tenant_id ON fot_subscription_entitlements
+WHEN NEW.status = 'active'
+ AND NOT EXISTS (
+  SELECT 1
+  FROM fot_payment_requests p
+  JOIN fot_bank_reconciliation r
+    ON r.payment_request_id = p.id
+   AND r.tenant_id = p.tenant_id
+  WHERE p.id = NEW.payment_request_id
+    AND p.tenant_id = NEW.tenant_id
+    AND p.status = 'verified'
+    AND r.match_status = 'matched'
+    AND r.funds_cleared = 1
+    AND r.credited_amount_minor = p.amount_minor
+    AND r.credited_currency = p.currency
+ )
+BEGIN
+  SELECT RAISE(ABORT, 'Active entitlement requires verified payment and exact cleared reconciliation');
+END;
+
+CREATE TRIGGER IF NOT EXISTS fot_payment_verified_requires_cleared_reconciliation
+BEFORE UPDATE OF status ON fot_payment_requests
+WHEN NEW.status = 'verified'
+ AND NOT EXISTS (
+  SELECT 1 FROM fot_bank_reconciliation r
+  WHERE r.payment_request_id = NEW.id
+    AND r.tenant_id = NEW.tenant_id
+    AND r.match_status = 'matched'
+    AND r.funds_cleared = 1
+    AND r.credited_amount_minor = NEW.amount_minor
+    AND r.credited_currency = NEW.currency
+ )
+BEGIN
+  SELECT RAISE(ABORT, 'Payment cannot be verified without exact cleared reconciliation');
+END;
+
 CREATE INDEX IF NOT EXISTS fot_entitlements_tenant_customer_idx
   ON fot_subscription_entitlements(tenant_id, customer_email, status);
 
