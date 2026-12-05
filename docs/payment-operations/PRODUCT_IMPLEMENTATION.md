@@ -52,10 +52,10 @@ CSRF on state-changing endpoints; strict tenant scoping; RBAC; rate limits; idem
 5. Only cleared, reconciled and authorised payment activates FOT subscription.
 6. Every status change records actor, timestamp, reason and prior/new status.
 7. Preview tests cannot reach production D1.
+8. Existing invoice, OAuth, tenant/RBAC and regression tests remain passing.
 9. Verified/reconciled financial terms cannot be edited.
 10. Reversal/refund is blocked while entitlement is active.
 11. Refund currency must match; cumulative active refund reservations cannot exceed the original payment amount, including update tests.
-8. Existing invoice, OAuth, tenant/RBAC and regression tests remain passing.
 
 ## Release gates
 Bank and AD-branch approval for the exact payment route; security review; staging integration tests; tenant-isolation tests; owner approval. No production enablement by default.
