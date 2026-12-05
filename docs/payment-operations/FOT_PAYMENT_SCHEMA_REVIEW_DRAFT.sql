@@ -258,7 +258,7 @@ BEFORE UPDATE OF payment_request_id,tenant_id,amount_minor,currency,status ON fo
 WHEN NEW.status IN ('requested','approved','processing','completed')
  AND NOT EXISTS (SELECT 1 FROM fot_payment_requests p
  WHERE p.id=NEW.payment_request_id AND p.tenant_id=NEW.tenant_id
- AND p.status='verified' AND p.currency=NEW.currency
+ AND p.status IN ('verified','refund_pending') AND p.currency=NEW.currency
  AND NEW.amount_minor>0 AND NEW.amount_minor<=p.amount_minor)
 BEGIN SELECT RAISE(ABORT,'Refund requires verified payment and matching currency'); END;
 
