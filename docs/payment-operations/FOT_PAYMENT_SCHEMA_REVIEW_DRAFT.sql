@@ -74,6 +74,16 @@ BEGIN
   SELECT RAISE(ABORT, 'Payment event tenant must match payment request tenant');
 END;
 
+CREATE TRIGGER IF NOT EXISTS fot_payment_events_tenant_match_update
+BEFORE UPDATE OF payment_request_id, tenant_id ON fot_payment_events
+WHEN NOT EXISTS (
+  SELECT 1 FROM fot_payment_requests p
+  WHERE p.id = NEW.payment_request_id AND p.tenant_id = NEW.tenant_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Payment event tenant must match payment request tenant');
+END;
+
 CREATE INDEX IF NOT EXISTS fot_payment_events_request_idx
   ON fot_payment_events(payment_request_id, created_at);
 CREATE INDEX IF NOT EXISTS fot_payment_events_tenant_idx
@@ -114,6 +124,15 @@ WHEN NOT EXISTS (
 BEGIN
   SELECT RAISE(ABORT, 'Evidence tenant must match payment request tenant');
 END;
+CREATE TRIGGER IF NOT EXISTS fot_payment_evidence_tenant_match_update
+BEFORE UPDATE OF payment_request_id, tenant_id ON fot_payment_evidence
+WHEN NOT EXISTS (
+  SELECT 1 FROM fot_payment_requests p
+  WHERE p.id = NEW.payment_request_id AND p.tenant_id = NEW.tenant_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Evidence tenant must match payment request tenant');
+END;
 CREATE INDEX IF NOT EXISTS fot_payment_evidence_request_idx
   ON fot_payment_evidence(payment_request_id, submitted_at DESC);
 
@@ -142,6 +161,40 @@ WHEN NOT EXISTS (
 BEGIN
   SELECT RAISE(ABORT, 'Reconciliation tenant must match payment request tenant');
 END;
+CREATE TRIGGER IF NOT EXISTS fot_bank_reconciliation_tenant_match_update
+BEFORE UPDATE OF payment_request_id, tenant_id ON fot_bank_reconciliation
+WHEN NOT EXISTS (
+  SELECT 1 FROM fot_payment_requests p
+  WHERE p.id = NEW.payment_request_id AND p.tenant_id = NEW.tenant_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Reconciliation tenant must match payment request tenant');
+END;
+
+CREATE TRIGGER IF NOT EXISTS fot_reconciliation_locked_after_verification
+BEFORE UPDATE ON fot_bank_reconciliation
+WHEN EXISTS (
+  SELECT 1 FROM fot_payment_requests p
+  WHERE p.id = OLD.payment_request_id
+    AND p.tenant_id = OLD.tenant_id
+    AND p.status = 'verified'
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Verified payment reconciliation is locked; use reversal workflow');
+END;
+
+CREATE TRIGGER IF NOT EXISTS fot_reconciliation_no_delete_after_verification
+BEFORE DELETE ON fot_bank_reconciliation
+WHEN EXISTS (
+  SELECT 1 FROM fot_payment_requests p
+  WHERE p.id = OLD.payment_request_id
+    AND p.tenant_id = OLD.tenant_id
+    AND p.status = 'verified'
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Verified payment reconciliation cannot be deleted');
+END;
+
 CREATE INDEX IF NOT EXISTS fot_bank_reconciliation_request_idx
   ON fot_bank_reconciliation(payment_request_id, credited_at DESC);
 CREATE INDEX IF NOT EXISTS fot_bank_reconciliation_tenant_idx
@@ -165,6 +218,15 @@ CREATE TABLE IF NOT EXISTS fot_refunds (
 );
 CREATE TRIGGER IF NOT EXISTS fot_refunds_tenant_match
 BEFORE INSERT ON fot_refunds
+WHEN NOT EXISTS (
+  SELECT 1 FROM fot_payment_requests p
+  WHERE p.id = NEW.payment_request_id AND p.tenant_id = NEW.tenant_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Refund tenant must match payment request tenant');
+END;
+CREATE TRIGGER IF NOT EXISTS fot_refunds_tenant_match_update
+BEFORE UPDATE OF payment_request_id, tenant_id ON fot_refunds
 WHEN NOT EXISTS (
   SELECT 1 FROM fot_payment_requests p
   WHERE p.id = NEW.payment_request_id AND p.tenant_id = NEW.tenant_id
@@ -257,6 +319,19 @@ WHEN NEW.status = 'verified'
  )
 BEGIN
   SELECT RAISE(ABORT, 'Payment cannot be verified without exact cleared reconciliation');
+END;
+
+CREATE TRIGGER IF NOT EXISTS fot_entitlements_tenant_match_update
+BEFORE UPDATE OF payment_request_id, tenant_id, customer_email, plan_code ON fot_subscription_entitlements
+WHEN NOT EXISTS (
+  SELECT 1 FROM fot_payment_requests p
+  WHERE p.id = NEW.payment_request_id
+    AND p.tenant_id = NEW.tenant_id
+    AND p.customer_email = NEW.customer_email COLLATE NOCASE
+    AND p.plan_code = NEW.plan_code
+)
+BEGIN
+  SELECT RAISE(ABORT, 'Entitlement must match payment tenant, customer and plan');
 END;
 
 CREATE INDEX IF NOT EXISTS fot_entitlements_tenant_customer_idx
