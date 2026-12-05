@@ -35,6 +35,12 @@ Opaque random request ID; tenant ID; customer/user ID; plan and term; integer am
 - Reconcile confirmed bank credits and handle duplicate, partial, excess, reversed and refunded payments.
 - Activate or extend only FOT entitlements after verified cleared funds.
 
+## Financial integrity controls
+- Original payment tenant, customer, plan, term, amount, currency, route and reference are immutable once reconciliation exists, verification occurs, or an entitlement is issued.
+- A verified payment cannot move to refund_pending, refunded or reversed while its entitlement remains active. Revoke entitlement first in the same transaction and record linked payment, entitlement and audit events.
+- Refund currency must match the original payment. Requested, approved, processing and completed reservations cannot cumulatively exceed the original amount; rejected/failed requests do not reserve balance.
+- Legal refund state transitions and reviewer authorization remain API controls.
+
 ## Security requirements
 CSRF on state-changing endpoints; strict tenant scoping; RBAC; rate limits; idempotency; server-side amount calculation; private evidence storage; short-lived signed access; malware scanning; no bank secrets or account data in browser bundles, Git, logs or analytics. Mask bank account number by default in admin views.
 
@@ -46,6 +52,9 @@ CSRF on state-changing endpoints; strict tenant scoping; RBAC; rate limits; idem
 5. Only cleared, reconciled and authorised payment activates FOT subscription.
 6. Every status change records actor, timestamp, reason and prior/new status.
 7. Preview tests cannot reach production D1.
+9. Verified/reconciled financial terms cannot be edited.
+10. Reversal/refund is blocked while entitlement is active.
+11. Refund currency must match; cumulative active refund reservations cannot exceed the original payment amount, including update tests.
 8. Existing invoice, OAuth, tenant/RBAC and regression tests remain passing.
 
 ## Release gates
