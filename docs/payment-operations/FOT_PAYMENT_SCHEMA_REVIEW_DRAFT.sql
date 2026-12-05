@@ -205,7 +205,7 @@ CREATE TABLE IF NOT EXISTS fot_refunds (
   payment_request_id TEXT NOT NULL REFERENCES fot_payment_requests(id),
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
   amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
-  currency TEXT NOT NULL CHECK (length(currency) = 3),
+  currency TEXT NOT NULL CHECK (length(currency) = 3 AND currency = upper(currency)),
   reason TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'requested'
     CHECK (status IN ('requested','approved','processing','completed','rejected','failed')),
@@ -236,6 +236,40 @@ BEGIN
 END;
 CREATE INDEX IF NOT EXISTS fot_refunds_request_idx
   ON fot_refunds(payment_request_id, created_at DESC);
+
+CREATE TRIGGER IF NOT EXISTS fot_refund_insert_guard
+BEFORE INSERT ON fot_refunds
+WHEN NOT EXISTS (SELECT 1 FROM fot_payment_requests p
+ WHERE p.id=NEW.payment_request_id AND p.tenant_id=NEW.tenant_id
+ AND p.status='verified' AND p.currency=NEW.currency AND NEW.amount_minor<=p.amount_minor)
+BEGIN SELECT RAISE(ABORT,'Refund requires verified payment and matching currency'); END;
+
+CREATE TRIGGER IF NOT EXISTS fot_refund_insert_cumulative_limit
+BEFORE INSERT ON fot_refunds
+WHEN NEW.status IN ('requested','approved','processing','completed')
+ AND NEW.amount_minor+COALESCE((SELECT SUM(r.amount_minor) FROM fot_refunds r
+ WHERE r.payment_request_id=NEW.payment_request_id AND r.tenant_id=NEW.tenant_id
+ AND r.status IN ('requested','approved','processing','completed')),0) >
+ (SELECT p.amount_minor FROM fot_payment_requests p WHERE p.id=NEW.payment_request_id AND p.tenant_id=NEW.tenant_id)
+BEGIN SELECT RAISE(ABORT,'Cumulative refunds cannot exceed original payment'); END;
+
+CREATE TRIGGER IF NOT EXISTS fot_refund_update_guard
+BEFORE UPDATE OF payment_request_id,tenant_id,amount_minor,currency,status ON fot_refunds
+WHEN NEW.status IN ('requested','approved','processing','completed')
+ AND NOT EXISTS (SELECT 1 FROM fot_payment_requests p
+ WHERE p.id=NEW.payment_request_id AND p.tenant_id=NEW.tenant_id
+ AND p.status='verified' AND p.currency=NEW.currency
+ AND NEW.amount_minor>0 AND NEW.amount_minor<=p.amount_minor)
+BEGIN SELECT RAISE(ABORT,'Refund requires verified payment and matching currency'); END;
+
+CREATE TRIGGER IF NOT EXISTS fot_refund_update_cumulative_limit
+BEFORE UPDATE OF payment_request_id,tenant_id,amount_minor,status ON fot_refunds
+WHEN NEW.status IN ('requested','approved','processing','completed')
+ AND NEW.amount_minor+COALESCE((SELECT SUM(r.amount_minor) FROM fot_refunds r
+ WHERE r.payment_request_id=NEW.payment_request_id AND r.tenant_id=NEW.tenant_id
+ AND r.id<>OLD.id AND r.status IN ('requested','approved','processing','completed')),0) >
+ (SELECT p.amount_minor FROM fot_payment_requests p WHERE p.id=NEW.payment_request_id AND p.tenant_id=NEW.tenant_id)
+BEGIN SELECT RAISE(ABORT,'Cumulative refunds cannot exceed original payment'); END;
 
 CREATE TABLE IF NOT EXISTS fot_subscription_entitlements (
   id TEXT PRIMARY KEY,
@@ -337,6 +371,27 @@ END;
 CREATE INDEX IF NOT EXISTS fot_entitlements_tenant_customer_idx
   ON fot_subscription_entitlements(tenant_id, customer_email, status);
 
+CREATE TRIGGER IF NOT EXISTS fot_payment_financial_terms_immutable
+BEFORE UPDATE OF tenant_id,customer_email,plan_code,plan_term,amount_minor,currency,
+ payment_region,payment_method,payment_reference ON fot_payment_requests
+WHEN (OLD.status='verified'
+ OR EXISTS(SELECT 1 FROM fot_bank_reconciliation r WHERE r.payment_request_id=OLD.id AND r.tenant_id=OLD.tenant_id)
+ OR EXISTS(SELECT 1 FROM fot_subscription_entitlements e WHERE e.payment_request_id=OLD.id AND e.tenant_id=OLD.tenant_id))
+ AND (NEW.tenant_id IS NOT OLD.tenant_id OR NEW.customer_email IS NOT OLD.customer_email
+ OR NEW.plan_code IS NOT OLD.plan_code OR NEW.plan_term IS NOT OLD.plan_term
+ OR NEW.amount_minor IS NOT OLD.amount_minor OR NEW.currency IS NOT OLD.currency
+ OR NEW.payment_region IS NOT OLD.payment_region OR NEW.payment_method IS NOT OLD.payment_method
+ OR NEW.payment_reference IS NOT OLD.payment_reference)
+BEGIN SELECT RAISE(ABORT,'Payment financial terms are immutable after reconciliation or verification'); END;
+
+CREATE TRIGGER IF NOT EXISTS fot_payment_status_change_requires_entitlement_revocation
+BEFORE UPDATE OF status ON fot_payment_requests
+WHEN OLD.status='verified' AND NEW.status IN ('refund_pending','refunded','reversed')
+ AND EXISTS(SELECT 1 FROM fot_subscription_entitlements e
+ WHERE e.payment_request_id=OLD.id AND e.tenant_id=OLD.tenant_id AND e.status='active')
+BEGIN SELECT RAISE(ABORT,'Revoke active entitlement before reversing or refunding payment'); END;
+
+
 CREATE TABLE IF NOT EXISTS fot_admin_audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
@@ -375,3 +430,5 @@ END;
 --    in this schema. Bank profile details belong in private server-side configuration.
 -- 10. This schema does not create a gateway, collect money, send bank instructions,
 --     validate bank account permission, or enable any payment route.
+-- 11. Revoke active entitlement before reversal/refund and append linked events in one transaction.
+-- 12. Refund currency and cumulative reservations are database-enforced; legal transitions remain API controls.
