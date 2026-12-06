@@ -28,7 +28,7 @@
       const me=await request("/api/me");
       state.profile=me; state.csrf=me.csrfToken || "";
       $("workspaceIdentity").textContent=me.email+" · "+me.tenantName+" · "+me.role;
-      show("workspaceSignedOut",false); show("workspaceSignedIn",true); show("workspaceSelector",false);
+      show("workspaceSignedOut",false); show("workspaceSignedIn",true); show("workspaceChoiceForm",false);
       await loadInvoices();
     } catch {
       state.profile=null; state.csrf="";
@@ -63,7 +63,7 @@
         const option=document.createElement("option"); option.value=item.tenantId;
         option.textContent=item.name+" ("+item.role+")"; select.append(option);
       }
-      show("workspaceSignedOut",false); show("workspaceSignedIn",false); show("workspaceSelector",true);
+      show("workspaceSignedOut",false); show("workspaceSignedIn",false); show("workspaceChoiceForm",true);
       status("Select the workspace you intend to access.");
     } catch(err) { status(err.message,true); show("workspaceSelector",false); show("workspaceSignedOut",true); }
   }
@@ -76,7 +76,7 @@
     } catch(err) { status(err.message,true); }
   }
   function resetInvoiceForm() {
-    $("workspaceInvoiceForm").reset(); $("workspaceInvoiceId").value="";
+    $("workspaceInvoiceForm").reset(); $("workspaceInvoiceId").value=""; show("workspaceInvoiceForm",false);
     $("workspaceInvoiceFormTitle").textContent="Add invoice";
     $("workspaceInvoiceCancel").hidden=true;
   }
@@ -91,7 +91,7 @@
     $("workspaceCollectionStatus").value=inv.status;
     $("workspaceFollowup").value=inv.followup || "";
     $("workspaceNotes").value=inv.notes || "";
-    $("workspaceInvoiceFormTitle").textContent="Edit invoice";
+    $("workspaceInvoiceFormTitle").textContent="Edit invoice"; show("workspaceInvoiceForm",true);
     $("workspaceInvoiceCancel").hidden=false;
     $("workspaceInvoiceNumber").focus();
   }
@@ -130,7 +130,7 @@
     $("workspaceChoiceForm")?.addEventListener("submit",chooseWorkspace);
     $("workspaceInvoiceForm")?.addEventListener("submit",saveInvoice);
     $("workspaceInvoiceCancel")?.addEventListener("click",resetInvoiceForm);
-    $("workspaceAddInvoice")?.addEventListener("click",()=>{resetInvoiceForm();$("workspaceInvoiceNumber").focus();});
+    $("workspaceAddInvoice")?.addEventListener("click",()=>{resetInvoiceForm();show("workspaceInvoiceForm",true);$("workspaceInvoiceNumber").focus();});
     $("workspaceLogout")?.addEventListener("click",logout);
     const oauth=new URLSearchParams(location.search).get("oauth");
     if(oauth==="choose_workspace") showWorkspaceChoices();
