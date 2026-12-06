@@ -7,6 +7,10 @@ on:
       - "cloudflare/**"
       - "scripts/**"
       - "tests/**"
+      - "wrangler.toml"
+      - "workspace.js"
+      - "index.html"
+      - "styles.css"
       - ".github/workflows/fot-readiness-ci.yml"
   push:
     branches:
