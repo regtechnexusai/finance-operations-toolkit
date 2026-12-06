@@ -52,3 +52,4 @@ jobs:
       - name: Wrangler configuration parse (no network, no deploy)
         run: |
           npx --yes wrangler@4 deploy --dry-run --outdir /tmp/fot-worker-dry-run --config cloudflare/wrangler.toml
+          npx --yes wrangler@4 deploy --dry-run --outdir /tmp/fot-root-worker-dry-run --config wrangler.toml
