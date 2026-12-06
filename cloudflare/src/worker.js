@@ -77,7 +77,7 @@ if(p==="/auth/tenant/select"&&m==="POST"){
   const consumed=await e.DB.prepare("UPDATE finance_tenant_challenges SET consumed_at=datetime('now') WHERE id_hash=? AND consumed_at IS NULL AND expires_at>?").bind(await sha(challenge),new Date().toISOString()).run();
   if(!consumed.meta?.changes)return json({error:"Workspace selection already used"},409,{...h,"Set-Cookie":expired(TENANT_CHALLENGE_COOKIE)});
   const issued=await issueSession(req,e,ch.email,chosen.tenant_id,chosen.role);
-  return json({authenticated:true,email:ch.email,tenantId:chosen.tenant_id,tenantName:chosen.tenant_name,role:chosen.role},200,{...h,"Set-Cookie":issued.cookies})
+  const response=json({authenticated:true,email:ch.email,tenantId:chosen.tenant_id,tenantName:chosen.tenant_name,role:chosen.role},200,h);issued.cookies.forEach(value=>response.headers.append("Set-Cookie",value));return response
 }
 if(p==="/api/me"&&m==="GET"){const s=await session(req,e);return s?json({authenticated:true,email:s.email,tenantId:s.tenantId,tenantName:s.tenantName,role:s.role,csrfToken:s.csrfToken},200,h):json({error:"Unauthorized"},401,h)}
 if(p==="/auth/logout"&&m==="POST"){const s=await session(req,e);if(s){if(!safeEq(req.headers.get("X-CSRF-Token"),s.csrfToken))return json({error:"CSRF validation failed"},403,h);await e.DB.prepare("DELETE FROM finance_sessions WHERE id_hash=?").bind(s.hash).run()}return json({signedOut:true},200,{...h,"Set-Cookie":expired(SESSION_COOKIE)})}
