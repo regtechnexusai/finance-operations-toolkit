@@ -2,6 +2,9 @@
 # Workers Builds runs the Preview command from the repository root.
 name = "finance-operations-api-preview"
 main = "cloudflare/src/worker.js"
+
+# Same-site API route: keeps authenticated browser cookies first-party to the product domain.
+routes = [{ pattern = "api-preview.regtechnexusai.com/*", zone_name = "regtechnexusai.com" }]
 compatibility_date = "2026-11-23"
 
 [vars]
