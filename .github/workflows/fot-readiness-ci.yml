@@ -37,6 +37,7 @@ jobs:
         working-directory: cloudflare
         run: |
           node --check src/worker.js
+          node --check ../workspace.js
           node --test tests/worker-api.test.mjs
 
       - name: Python regression suite
