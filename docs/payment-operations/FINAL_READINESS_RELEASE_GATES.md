@@ -89,7 +89,11 @@ A separate engineering branch, `feat/fot-tenant-bound-auth-workspace`, now conta
 - The browser UI now includes Google sign-in, workspace selection, authenticated invoice listing and invoice create/update/delete actions, separately from the sample-only demo.
 - Regression coverage includes tenant-bound session behaviour, inactive/suspended memberships, challenge expiry/consumption, selection of an authorized workspace and cross-tenant invoice-read isolation.
 
-This is an implementation candidate under review. It has not been merged or deployed. The configured Preview API hostname, Google OAuth callback allow-list, actual Workers Builds root and Preview D1 identity still require owner/dashboard verification. The remote migration workflow must remain untriggered until those checks and a disposable-database migration rehearsal are complete.
+This is an implementation candidate under review. It has not been merged or deployed. The browser and OAuth callback now target the same-site API hostname `api-preview.regtechnexusai.com`, and both Wrangler configs declare the Preview Worker route `api-preview.regtechnexusai.com/*` in the `regtechnexusai.com` zone. This avoids relying on cross-site `workers.dev` cookies for authenticated browser fetches. It is a configuration candidate only: Cloudflare must confirm that the zone exists in the intended account, DNS/proxy and Worker route can be attached, and the actual deployed route responds.
+
+Before Preview release, the owner must also add `https://api-preview.regtechnexusai.com/auth/google/callback` to the Google OAuth client's authorized redirect URIs, verify the authorized JavaScript origin `https://finance-preview.regtechnexusai.com`, and confirm the required Worker secrets are present in the Preview environment without exposing their values.
+
+The actual Workers Builds root and Preview D1 identity still require owner/dashboard verification. The remote migration workflow must remain untriggered until those checks and a disposable-database migration rehearsal are complete.
 
 These findings are code-review gates only. They do not authorize changes to any remote D1 database, Worker, production resource, payment route or customer record.
  
