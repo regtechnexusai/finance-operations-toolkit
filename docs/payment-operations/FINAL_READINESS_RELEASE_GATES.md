@@ -51,34 +51,37 @@ Payment ledger implementation must be product-local and server-authoritative. Th
 Until the owner explicitly authorizes a later publication step, the payment page must not collect money or represent any payment route as active. The requested "Under Construction" notice is a later UI change to be made only when the owner instructs it after live payment verification.
 
 
-## Confirmed multi-tenant schema blocker
+## Confirmed multi-tenant access-control blocker
 
-The current `cloudflare/migrations/0004_multi_tenant_workspace.sql` defines
-`user_roles.email` as the table primary key. That permits only one
-`tenant_id` membership row per email address. The Worker also resolves both
-OAuth access and existing sessions by selecting the first active role row with
-`ORDER BY created_at LIMIT 1`. These two behaviours do not implement the
-multi-membership acceptance contract above.
+The repository contains two different schema paths, and they must not be conflated:
 
-Before Preview certification, the schema and API contract must be revised
-together:
+- The legacy full migration chain in `cloudflare/migrations/0004_multi_tenant_workspace.sql` creates `user_roles.email` as the primary key. That schema supports only one tenant membership per email.
+- The Preview reconciliation path configured by `cloudflare/wrangler.toml` uses `cloudflare/migrations_preview/0001_reconcile_existing_tenant_schema.sql`. Its rebuilt `user_roles` table has a composite primary key of `(email, tenant_id)` and a case-insensitive unique index, so it can represent the same email in multiple tenants.
 
-- Represent memberships with a stable membership key and a uniqueness rule
-  covering the user/email plus tenant, rather than making email globally unique.
-- Store the explicitly selected tenant in the authenticated session context.
-- On OAuth completion, permit automatic selection only when exactly one active
-  membership exists; for multiple memberships, require a user-visible tenant
-  choice before issuing a tenant-bound session.
-- Revalidate that exact membership and tenant status on every request; never
-  fall back to the oldest/first membership.
-- Add migration rehearsal and regression cases for zero, one, and multiple
-  memberships, inactive memberships, suspended tenants, and cross-tenant
-  invoice operations.
+The Preview schema therefore already has a membership representation capable of multiple tenant rows. The remaining critical defect is the Worker/session contract:
 
-This is a schema/API design gate, not a request to modify production data or
-run a remote migration. Existing preview and production databases must remain
-untouched until the migration is reviewed and separately authorized.
+- `finance_sessions` stores the email but does not store the selected `tenant_id`.
+- The session lookup joins all active memberships for that email and uses `ORDER BY ur.created_at LIMIT 1`.
+- The OAuth callback also selects the first active membership using `ORDER BY created_at LIMIT 1`.
+- Consequently, neither login nor an existing session is bound to a tenant explicitly selected by the user. The selected workspace can be arbitrary.
+- The current browser `index.html`/`app.js` remains a sample-only, in-memory demo. It does not provide a Google sign-in or tenant-selection interface connected to the Worker API. Passing Worker API tests does not make the browser application an authenticated workspace.
 
+Before Preview certification, the schema, Worker and browser application must be revised together:
+
+1. Add a tenant-bound session context (at minimum, persist `tenant_id` in each authenticated session and enforce a foreign key to `tenants`).
+2. During OAuth completion, query all active memberships and active tenant statuses. Deny zero valid memberships; automatically bind only when exactly one valid membership exists; require a user-visible tenant choice when more than one exists.
+3. Make the tenant-choice challenge short-lived, single-use, protected against CSRF, and bound to the verified Google identity. Do not issue an authenticated session before a valid choice.
+4. On every request, revalidate the exact session tenant, matching active membership and active tenant status. Never fall back to the first/oldest membership.
+5. Add an authenticated browser flow for sign-in, workspace selection, sign-out and invoice CRUD; keep the existing sample-only demo clearly separate until the authenticated workspace is actually integrated.
+6. Rehearse the Preview migration on a disposable database, including existing-session handling. Ambiguous legacy sessions must not silently inherit a tenant; explicitly invalidate them or require re-authentication.
+7. Test zero, one and multiple memberships; inactive membership; suspended tenant; expired/replayed tenant-choice challenge; CSRF failure; session tenant tampering; and cross-tenant invoice read/create/update/delete attempts.
+
+## Configuration and deployment-path reconciliation
+
+There are two Wrangler configuration files in the repository: the root `wrangler.toml` and `cloudflare/wrangler.toml`. The manual Preview deployment workflow runs from the `cloudflare/` directory and explicitly uses `cloudflare/wrangler.toml`, whose D1 `migrations_dir` is `migrations_preview`. The readiness CI dry-run also explicitly points to `cloudflare/wrangler.toml`. The root configuration is therefore not the configuration used by those two commands, despite its own comments describing a repository-root Workers Builds setup. Confirm the actual Workers Builds root/configuration separately before any deployment; do not assume the two files are interchangeable.
+
+These findings are code-review gates only. They do not authorize changes to any remote D1 database, Worker, production resource, payment route or customer record.
+ 
 ## Release status
 
 Current code review identified unresolved tenant selection and OAuth callback inconsistencies, and the Preview migration has not yet been rehearsed against a disposable database. Therefore the product is **not yet certified Preview-ready**. This gate intentionally prevents an automatic remote migration/deployment while the non-deploying regression workflow remains available for code review.
