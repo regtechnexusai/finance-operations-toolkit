@@ -50,6 +50,35 @@ Payment ledger implementation must be product-local and server-authoritative. Th
 
 Until the owner explicitly authorizes a later publication step, the payment page must not collect money or represent any payment route as active. The requested "Under Construction" notice is a later UI change to be made only when the owner instructs it after live payment verification.
 
+
+## Confirmed multi-tenant schema blocker
+
+The current `cloudflare/migrations/0004_multi_tenant_workspace.sql` defines
+`user_roles.email` as the table primary key. That permits only one
+`tenant_id` membership row per email address. The Worker also resolves both
+OAuth access and existing sessions by selecting the first active role row with
+`ORDER BY created_at LIMIT 1`. These two behaviours do not implement the
+multi-membership acceptance contract above.
+
+Before Preview certification, the schema and API contract must be revised
+together:
+
+- Represent memberships with a stable membership key and a uniqueness rule
+  covering the user/email plus tenant, rather than making email globally unique.
+- Store the explicitly selected tenant in the authenticated session context.
+- On OAuth completion, permit automatic selection only when exactly one active
+  membership exists; for multiple memberships, require a user-visible tenant
+  choice before issuing a tenant-bound session.
+- Revalidate that exact membership and tenant status on every request; never
+  fall back to the oldest/first membership.
+- Add migration rehearsal and regression cases for zero, one, and multiple
+  memberships, inactive memberships, suspended tenants, and cross-tenant
+  invoice operations.
+
+This is a schema/API design gate, not a request to modify production data or
+run a remote migration. Existing preview and production databases must remain
+untouched until the migration is reviewed and separately authorized.
+
 ## Release status
 
 Current code review identified unresolved tenant selection and OAuth callback inconsistencies, and the Preview migration has not yet been rehearsed against a disposable database. Therefore the product is **not yet certified Preview-ready**. This gate intentionally prevents an automatic remote migration/deployment while the non-deploying regression workflow remains available for code review.
