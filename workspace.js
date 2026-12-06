@@ -65,7 +65,7 @@
       }
       show("workspaceSignedOut",false); show("workspaceSignedIn",false); show("workspaceChoiceForm",true);
       status("Select the workspace you intend to access.");
-    } catch(err) { status(err.message,true); show("workspaceSelector",false); show("workspaceSignedOut",true); }
+    } catch(err) { status(err.message,true); show("workspaceChoiceForm",false); show("workspaceSignedOut",true); }
   }
   async function chooseWorkspace(event) {
     event.preventDefault();
