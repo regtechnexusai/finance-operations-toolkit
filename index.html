@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Finance Operations Toolkit — sample-only receivables, billing, collections and reconciliation workflow.">
+<meta name="fot-api-base" content="https://finance-operations-api-preview.regtechnexusai.workers.dev">
 <title>Finance Operations Toolkit</title>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -10,6 +11,40 @@
 <header class="topbar"><div class="brand"><span class="brandmark">FO</span><div><strong>Finance Operations Toolkit</strong><small>Accounts receivable · billing · collections</small></div></div><span class="pill">MVP • Demo mode</span></header>
 <main class="shell">
 <section class="hero"><div class="eyebrow">FINANCE WORKSPACE</div><h1>Know what’s due.<br><span>Act on what matters.</span></h1><p>Track invoice balances, ageing, collection priorities and follow-up actions in one simple workspace.</p><div class="actions"><button class="primary" id="addInvoiceBtn">＋ Add invoice</button><button class="secondary" id="exportBtn">Export CSV</button><button class="quiet" id="resetBtn">Reset sample data</button></div><div class="mode-note"><span class="dot"></span> Free Demo is sample-only and resets when this page reloads. Do not enter real or confidential data.</div></section>
+<section class="auth-panel" aria-labelledby="workspaceAuthTitle">
+  <div class="auth-head">
+    <div><div class="eyebrow">SECURE WORKSPACE</div><h2 id="workspaceAuthTitle">Your authenticated finance workspace</h2><p>Sign in with Google to access invoices stored for your selected organisation. This workspace is separate from the sample-only demo below.</p></div>
+    <span class="pill neutral">Preview integration</span>
+  </div>
+  <p id="workspaceStatus" class="workspace-status" role="status" aria-live="polite">Checking authentication status…</p>
+  <div id="workspaceSignedOut"><button type="button" class="primary" id="workspaceSignIn">Continue with Google</button><p class="auth-help">Only accounts with an active workspace membership can sign in. If you belong to multiple workspaces, you will be asked to select one.</p></div>
+  <form id="workspaceChoiceForm" hidden>
+    <label for="workspaceChoice">Choose a workspace</label>
+    <select id="workspaceChoice" required></select>
+    <button class="primary" type="submit">Continue to workspace</button>
+  </form>
+  <div id="workspaceSignedIn" hidden>
+    <div class="workspace-session"><strong>Signed in:</strong> <span id="workspaceIdentity"></span><button type="button" id="workspaceLogout" class="quiet">Sign out</button></div>
+    <div class="workspace-tools"><div><h3>Organisation invoices</h3><p>Records are loaded from the selected tenant only.</p></div><button type="button" class="primary" id="workspaceAddInvoice">＋ Add invoice</button></div>
+    <div class="table-wrap"><table class="workspace-table"><thead><tr><th>Invoice</th><th>Customer</th><th>Issue date</th><th>Due date</th><th>Amount</th><th>Outstanding</th><th>Status</th><th>Actions</th></tr></thead><tbody id="workspaceInvoiceRows"></tbody></table><p id="workspaceNoInvoices" class="empty" hidden>No invoices are recorded for this workspace.</p></div>
+    <form id="workspaceInvoiceForm" class="workspace-invoice-form" hidden>
+      <h3 id="workspaceInvoiceFormTitle">Add invoice</h3>
+      <input id="workspaceInvoiceId" type="hidden">
+      <div class="workspace-form-grid">
+        <label>Invoice number<input id="workspaceInvoiceNumber" required maxlength="100"></label>
+        <label>Customer<input id="workspaceCustomer" required maxlength="200"></label>
+        <label>Issue date<input id="workspaceIssueDate" type="date" required></label>
+        <label>Due date<input id="workspaceDueDate" type="date" required></label>
+        <label>Amount (USD)<input id="workspaceAmount" type="number" min="0.01" step="0.01" required></label>
+        <label>Paid (USD)<input id="workspacePaid" type="number" min="0" step="0.01" value="0" required></label>
+        <label>Collection status<select id="workspaceCollectionStatus"><option>Not contacted</option><option>Contacted</option><option>Promise to pay</option><option>Disputed</option><option>Escalated</option><option>Paid</option></select></label>
+        <label>Next follow-up<input id="workspaceFollowup" type="date"></label>
+      </div>
+      <label>Notes<textarea id="workspaceNotes" rows="3" maxlength="2000"></textarea></label>
+      <div class="dialog-actions"><button type="button" id="workspaceInvoiceCancel" class="secondary" hidden>Cancel</button><button type="submit" class="primary">Save invoice</button></div>
+    </form>
+  </div>
+</section>
 <section class="stats" id="stats"></section>
 <section class="panel"><div class="panel-head"><div><h2>Receivables</h2><p>Sample invoice ledger · session-only data</p></div><div class="filters"><input id="searchInput" type="search" placeholder="Search customer or invoice" aria-label="Search invoices"><select id="statusFilter" aria-label="Filter by status"><option value="all">All invoices</option><option value="overdue">Overdue</option><option value="due">Due soon</option><option value="paid">Paid</option></select></div></div><div class="table-wrap"><table><thead><tr><th>Invoice</th><th>Customer</th><th>Due date</th><th>Age</th><th>Amount</th><th>Outstanding</th><th>Status</th><th>Follow-up</th><th></th></tr></thead><tbody id="invoiceRows"></tbody></table><div id="emptyState" class="empty" hidden>No invoices match your search.</div></div></section>
 <section class="workspace-card"><div><div class="eyebrow">NEXT PHASE</div><h2>Authenticated workspace</h2><p>Secure server-side persistence, Google sign-in, CSV import, and account-separated invoice records will be enabled after infrastructure and security validation.</p></div><span class="pill neutral">Not activated</span></section>
@@ -17,4 +52,5 @@
 </main>
 <dialog id="invoiceDialog"><form id="invoiceForm" method="dialog"><div class="dialog-head"><h2>Add demo invoice</h2><button type="button" class="iconbtn" id="closeDialog" aria-label="Close">×</button></div><label>Invoice number<input name="number" required maxlength="30" placeholder="INV-1008"></label><label>Customer name<input name="customer" required maxlength="80" placeholder="Sample customer"></label><div class="formgrid"><label>Issue date<input name="issue" type="date" required></label><label>Due date<input name="due" type="date" required></label></div><label>Invoice amount (USD)<input name="amount" type="number" min="0.01" step="0.01" required></label><label>Paid amount (USD)<input name="paid" type="number" min="0" step="0.01" value="0"></label><label>Follow-up<select name="follow"><option>Not contacted</option><option>Email sent</option><option>Call scheduled</option><option>Promise to pay</option><option>Disputed</option></select></label><div class="dialog-actions"><button type="button" class="secondary" id="cancelDialog">Cancel</button><button type="submit" class="primary">Save invoice</button></div></form></dialog>
 <script src="app.js"></script>
+<script src="workspace.js"></script>
 </body></html>
