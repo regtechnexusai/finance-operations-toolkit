@@ -210,6 +210,24 @@ assert db.execute(
     "SELECT consumed_at IS NOT NULL FROM finance_tenant_challenges WHERE id_hash='challenge_hash'"
 ).fetchone() == (1,)
 assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+try:
+    db.execute(
+        """INSERT INTO finance_sessions(id_hash,email,csrf_token,expires_at)
+           VALUES('unbound_session','owner@example.test','bad','2099-01-01T00:00:00Z')"""
+    )
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise AssertionError("Database accepted a session without an explicit tenant")
+try:
+    db.execute(
+        "UPDATE finance_sessions SET tenant_id='tenant_b' WHERE id_hash='bound_session'"
+    )
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise AssertionError("Database allowed an authenticated session to switch tenant")
 print("PASS: legacy sessions invalidated; new sessions require explicit tenant binding.")
+print("PASS: database rejects unbound sessions and tenant switching.")
 print("PASS: one-time workspace challenge schema and tenant foreign-key integrity.")
 
