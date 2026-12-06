@@ -5,8 +5,60 @@ import {readFile} from "node:fs/promises";
 const source=await readFile(new URL("../src/worker.js",import.meta.url),"utf8");
 const worker=await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
 const front="https://finance-preview.regtechnexusai.com",api="https://api-preview.regtechnexusai.com",token="qa-session-token",csrf="qa-csrf-token",hash=s=>createHash("sha256").update(s).digest("base64url");
-function seed(){const tenants=[{id:"regtechnexusai",name:"RegTech Nexus AI"}],roles=[{email:"regtechnexusai@gmail.com",tenant_id:"regtechnexusai",role:"admin",active:1},{email:"other@example.invalid",tenant_id:"other-tenant",role:"admin",active:1}],sessions=[{id_hash:hash(token),email:"regtechnexusai@gmail.com",csrf_token:csrf,expires_at:new Date(Date.now()+3600000).toISOString()}],invoices=[],audit=[];
-class St{constructor(sql){this.sql=sql;this.v=[]}bind(...v){this.v=v;return this}async first(){if(this.sql.includes("FROM finance_sessions s JOIN user_roles")){const s=sessions.find(x=>x.id_hash===this.v[0]);if(!s)return null;const r=roles.find(x=>x.email.toLowerCase()===s.email.toLowerCase()&&x.active===1);return r?{...s,tenant_id:r.tenant_id,role:r.role}:null}return null}async all(){if(this.sql.includes("FROM invoices WHERE tenant_id=?"))return{results:invoices.filter(x=>x.tenant_id===this.v[0])};return{results:[]}}async run(){if(this.sql.startsWith("INSERT INTO invoices")){const [id,tenant_id,invoice_number,customer,invoice_date,due_date,amount_minor,paid_minor,collection_status,follow_up_date,notes,created_by]=this.v;if(invoices.some(x=>x.tenant_id===tenant_id&&x.invoice_number.trim().toLowerCase()===invoice_number.trim().toLowerCase()))throw Error("unique");invoices.push({id,tenant_id,invoice_number,customer,invoice_date,due_date,amount_minor,paid_minor,collection_status,follow_up_date,notes,created_by,created_at:"2026-11-25",updated_at:"2026-11-25"});return{meta:{changes:1}}}if(this.sql.startsWith("UPDATE invoices")){const [invoice_number,customer,invoice_date,due_date,amount_minor,paid_minor,collection_status,follow_up_date,notes,id,tenant_id]=this.v;const row=invoices.find(x=>x.id===id&&x.tenant_id===tenant_id);if(!row)return{meta:{changes:0}};Object.assign(row,{invoice_number,customer,invoice_date,due_date,amount_minor,paid_minor,collection_status,follow_up_date,notes});return{meta:{changes:1}}}if(this.sql.startsWith("DELETE FROM invoices")){const [id,tenant_id]=this.v;const i=invoices.findIndex(x=>x.id===id&&x.tenant_id===tenant_id);if(i<0)return{meta:{changes:0}};invoices.splice(i,1);return{meta:{changes:1}}}if(this.sql.startsWith("INSERT INTO audit_events")){audit.push(this.v);return{meta:{changes:1}}}if(this.sql.startsWith("DELETE FROM finance_sessions")){const i=sessions.findIndex(x=>x.id_hash===this.v[0]);if(i>=0)sessions.splice(i,1);return{meta:{changes:1}}}throw Error("Unhandled SQL: "+this.sql)}}return{DB:{prepare:s=>new St(s)},tenants,roles,sessions,invoices,audit}}
+function seed(){
+  const tenants=[{id:"regtechnexusai",name:"RegTech Nexus AI",status:"active"},{id:"other-tenant",name:"Other Workspace",status:"active"},{id:"suspended-tenant",name:"Suspended Workspace",status:"suspended"}];
+  const roles=[
+    {email:"regtechnexusai@gmail.com",tenant_id:"regtechnexusai",role:"admin",active:1,created_at:"2026-01-01"},
+    {email:"other@example.invalid",tenant_id:"other-tenant",role:"admin",active:1,created_at:"2026-01-02"}
+  ];
+  const sessions=[{id_hash:hash(token),email:"regtechnexusai@gmail.com",tenant_id:"regtechnexusai",csrf_token:csrf,expires_at:new Date(Date.now()+3600000).toISOString()}],challenges=[],invoices=[],audit=[];
+  class St{
+    constructor(sql){this.sql=sql;this.v=[]}
+    bind(...v){this.v=v;return this}
+    async first(){
+      if(this.sql.includes("FROM finance_sessions s JOIN user_roles")){
+        const s=sessions.find(x=>x.id_hash===this.v[0]);if(!s)return null;
+        const r=roles.find(x=>x.email.toLowerCase()===s.email.toLowerCase()&&x.tenant_id===s.tenant_id&&x.active===1);
+        const t=tenants.find(x=>x.id===s.tenant_id&&x.status==="active");
+        return r&&t?{...s,role:r.role,tenant_name:t.name}:null;
+      }
+      if(this.sql.includes("FROM finance_tenant_challenges")){
+        const x=challenges.find(y=>y.id_hash===this.v[0]);return x?{...x}:null;
+      }
+      return null;
+    }
+    async all(){
+      if(this.sql.includes("FROM user_roles ur JOIN tenants")){
+        return{results:roles.filter(x=>x.email.toLowerCase()===String(this.v[0]).toLowerCase()&&x.active===1).flatMap(x=>{const t=tenants.find(y=>y.id===x.tenant_id&&y.status==="active");return t?[{tenant_id:x.tenant_id,role:x.role,tenant_name:t.name}]:[]})};
+      }
+      if(this.sql.includes("FROM invoices WHERE tenant_id=?"))return{results:invoices.filter(x=>x.tenant_id===this.v[0])};
+      return{results:[]};
+    }
+    async run(){
+      if(this.sql.startsWith("INSERT INTO invoices")){
+        const [id,tenant_id,invoice_number,customer,invoice_date,due_date,amount_minor,paid_minor,collection_status,follow_up_date,notes,created_by]=this.v;
+        if(invoices.some(x=>x.tenant_id===tenant_id&&x.invoice_number.trim().toLowerCase()===invoice_number.trim().toLowerCase()))throw Error("unique");
+        invoices.push({id,tenant_id,invoice_number,customer,invoice_date,due_date,amount_minor,paid_minor,collection_status,follow_up_date,notes,created_by,created_at:"2026-11-25",updated_at:"2026-11-25"});return{meta:{changes:1}};
+      }
+      if(this.sql.startsWith("UPDATE invoices")){
+        const [invoice_number,customer,invoice_date,due_date,amount_minor,paid_minor,collection_status,follow_up_date,notes,id,tenant_id]=this.v;
+        const row=invoices.find(x=>x.id===id&&x.tenant_id===tenant_id);if(!row)return{meta:{changes:0}};
+        Object.assign(row,{invoice_number,customer,invoice_date,due_date,amount_minor,paid_minor,collection_status,follow_up_date,notes});return{meta:{changes:1}};
+      }
+      if(this.sql.startsWith("DELETE FROM invoices")){
+        const [id,tenant_id]=this.v,i=invoices.findIndex(x=>x.id===id&&x.tenant_id===tenant_id);if(i<0)return{meta:{changes:0}};invoices.splice(i,1);return{meta:{changes:1}};
+      }
+      if(this.sql.startsWith("INSERT INTO audit_events")){audit.push(this.v);return{meta:{changes:1}}}
+      if(this.sql.startsWith("DELETE FROM finance_sessions")){const i=sessions.findIndex(x=>x.id_hash===this.v[0]);if(i>=0)sessions.splice(i,1);return{meta:{changes:1}}}
+      if(this.sql.startsWith("UPDATE finance_tenant_challenges SET consumed_at")){const x=challenges.find(y=>y.id_hash===this.v[0]&&!y.consumed_at&&y.expires_at>this.v[1]);if(!x)return{meta:{changes:0}};x.consumed_at=new Date().toISOString();return{meta:{changes:1}}}
+      if(this.sql.startsWith("INSERT INTO finance_sessions")){const [id_hash,email,csrf_token,expires_at,tenant_id]=this.v;sessions.push({id_hash,email,csrf_token,expires_at,tenant_id});return{meta:{changes:1}}}
+      if(this.sql.startsWith("INSERT INTO finance_tenant_challenges")){const [id_hash,google_sub,email,csrf_token,expires_at]=this.v;challenges.push({id_hash,google_sub,email,csrf_token,expires_at,consumed_at:null});return{meta:{changes:1}}}
+      if(this.sql.startsWith("DELETE FROM finance_tenant_challenges")){const i=challenges.findIndex(x=>x.email===this.v[0]&&x.id_hash!==this.v[1]);if(i>=0)challenges.splice(i,1);return{meta:{changes:1}}}
+      throw Error("Unhandled SQL: "+this.sql);
+    }
+  }
+  return{DB:{prepare:s=>new St(s)},tenants,roles,sessions,challenges,invoices,audit}
+}
 let state;const env={APP_ENV:"preview",FRONTEND_ORIGIN:front,GOOGLE_REDIRECT_URI:api+"/auth/google/callback",GOOGLE_CLIENT_ID:"qa-client",GOOGLE_CLIENT_SECRET:"qa-secret",SESSION_SIGNING_SECRET:"qa-signing-secret"};
 function req(path,{method="GET",body,withToken=true,origin=front,csrfHeader=true}={}){const h=new Headers();if(origin)h.set("Origin",origin);if(withToken)h.set("Cookie","__Host-finance_session="+token);if(body!==undefined)h.set("Content-Type","application/json");if(withToken&&csrfHeader&&["POST","PUT","DELETE"].includes(method))h.set("X-CSRF-Token",csrf);return new Request(api+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)})}
 async function call(path,o={}){env.DB=state.DB;return worker.default.fetch(req(path,o),env)}const data=r=>r.json();
