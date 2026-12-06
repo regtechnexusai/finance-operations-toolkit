@@ -24,3 +24,19 @@ CREATE TABLE finance_tenant_challenges (
 
 CREATE INDEX finance_tenant_challenges_expiry_idx
   ON finance_tenant_challenges(expires_at);
+
+-- Enforce the tenant-binding invariant at the database boundary as well.
+CREATE TRIGGER finance_sessions_require_tenant_insert
+BEFORE INSERT ON finance_sessions
+WHEN NEW.tenant_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'finance session requires an explicit tenant');
+END;
+
+CREATE TRIGGER finance_sessions_tenant_immutable
+BEFORE UPDATE OF tenant_id ON finance_sessions
+WHEN NEW.tenant_id IS NULL OR NEW.tenant_id <> OLD.tenant_id
+BEGIN
+  SELECT RAISE(ABORT, 'finance session tenant cannot be changed');
+END;
+
