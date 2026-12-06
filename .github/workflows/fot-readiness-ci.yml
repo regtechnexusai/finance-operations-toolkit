@@ -7,6 +7,10 @@ on:
       - "cloudflare/**"
       - "scripts/**"
       - "tests/**"
+      - "wrangler.toml"
+      - "workspace.js"
+      - "index.html"
+      - "styles.css"
       - ".github/workflows/fot-readiness-ci.yml"
   push:
     branches:
@@ -37,6 +41,7 @@ jobs:
         working-directory: cloudflare
         run: |
           node --check src/worker.js
+          node --check ../workspace.js
           node --test tests/worker-api.test.mjs
 
       - name: Python regression suite
@@ -51,3 +56,4 @@ jobs:
       - name: Wrangler configuration parse (no network, no deploy)
         run: |
           npx --yes wrangler@4 deploy --dry-run --outdir /tmp/fot-worker-dry-run --config cloudflare/wrangler.toml
+          npx --yes wrangler@4 deploy --dry-run --outdir /tmp/fot-root-worker-dry-run --config wrangler.toml

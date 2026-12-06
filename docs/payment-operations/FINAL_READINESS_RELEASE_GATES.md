@@ -80,6 +80,21 @@ Before Preview certification, the schema, Worker and browser application must be
 
 There are two Wrangler configuration files in the repository: the root `wrangler.toml` and `cloudflare/wrangler.toml`. The manual Preview deployment workflow runs from the `cloudflare/` directory and explicitly uses `cloudflare/wrangler.toml`, whose D1 `migrations_dir` is `migrations_preview`. The readiness CI dry-run also explicitly points to `cloudflare/wrangler.toml`. The root configuration is therefore not the configuration used by those two commands, despite its own comments describing a repository-root Workers Builds setup. Confirm the actual Workers Builds root/configuration separately before any deployment; do not assume the two files are interchangeable.
 
+## Isolated implementation progress — not deployed
+
+A separate engineering branch, `feat/fot-tenant-bound-auth-workspace`, now contains an implementation candidate:
+
+- `0002_tenant_bound_sessions.sql` adds tenant binding to Preview sessions, invalidates prior ambiguous sessions, creates short-lived workspace-choice challenges, and adds database triggers that reject unbound sessions or tenant switching.
+- The Worker now resolves sessions against the exact `session.tenant_id`, active membership and active tenant. OAuth completion automatically selects only a single active membership; multiple memberships receive a short-lived, CSRF-protected, single-use workspace-choice flow.
+- The browser UI now includes Google sign-in, workspace selection, authenticated invoice listing and invoice create/update/delete actions, separately from the sample-only demo.
+- Regression coverage includes tenant-bound session behaviour, inactive/suspended memberships, challenge expiry/consumption, selection of an authorized workspace and cross-tenant invoice-read isolation.
+
+This is an implementation candidate under review. It has not been merged or deployed. The browser and OAuth callback now target the same-site API hostname `api-preview.regtechnexusai.com`, and both Wrangler configs declare the Preview Worker route `api-preview.regtechnexusai.com/*` in the `regtechnexusai.com` zone. This avoids relying on cross-site `workers.dev` cookies for authenticated browser fetches. It is a configuration candidate only: Cloudflare must confirm that the zone exists in the intended account, DNS/proxy and Worker route can be attached, and the actual deployed route responds.
+
+Before Preview release, the owner must also add `https://api-preview.regtechnexusai.com/auth/google/callback` to the Google OAuth client's authorized redirect URIs, verify the authorized JavaScript origin `https://finance-preview.regtechnexusai.com`, and confirm the required Worker secrets are present in the Preview environment without exposing their values.
+
+The actual Workers Builds root and Preview D1 identity still require owner/dashboard verification. The remote migration workflow must remain untriggered until those checks and a disposable-database migration rehearsal are complete.
+
 These findings are code-review gates only. They do not authorize changes to any remote D1 database, Worker, production resource, payment route or customer record.
  
 ## Release status

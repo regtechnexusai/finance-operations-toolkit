@@ -5,6 +5,7 @@ import sqlite3
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "cloudflare" / "migrations_preview" / "0001_reconcile_existing_tenant_schema.sql"
+TENANT_SESSION_MIGRATION = ROOT / "cloudflare" / "migrations_preview" / "0002_tenant_bound_sessions.sql"
 
 db = sqlite3.connect(":memory:")
 db.execute("PRAGMA foreign_keys = ON")
@@ -178,3 +179,55 @@ for statement in (
 print("PASS: Preview schema reconciliation preserves all seeded rows.")
 print("PASS: role contract, tenant invoice isolation, case-insensitive uniqueness,")
 print("      append-only audit events and foreign-key integrity.")
+
+# Tenant-bound session migration must invalidate ambiguous legacy sessions.
+db.executescript(TENANT_SESSION_MIGRATION.read_text(encoding="utf-8"))
+assert db.execute("SELECT COUNT(*) FROM finance_sessions").fetchone()[0] == 0
+session_columns = {row[1] for row in db.execute("PRAGMA table_info(finance_sessions)")}
+assert "tenant_id" in session_columns
+db.execute(
+    """INSERT INTO finance_sessions(id_hash,email,csrf_token,expires_at,tenant_id)
+       VALUES('bound_session','owner@example.test','csrf-bound',
+              '2099-01-01T00:00:00Z','tenant_a')"""
+)
+assert db.execute(
+    "SELECT tenant_id FROM finance_sessions WHERE id_hash='bound_session'"
+).fetchone() == ("tenant_a",)
+
+# Workspace-choice challenges are short-lived, identity-bound and consumable once.
+db.execute(
+    """INSERT INTO finance_tenant_challenges
+       (id_hash,google_sub,email,csrf_token,expires_at)
+       VALUES('challenge_hash','google-sub','owner@example.test','choice-csrf',
+              '2099-01-01T00:00:00Z')"""
+)
+db.execute(
+    """UPDATE finance_tenant_challenges SET consumed_at=datetime('now')
+       WHERE id_hash='challenge_hash' AND consumed_at IS NULL
+         AND expires_at>'2026-01-01T00:00:00Z'"""
+)
+assert db.execute(
+    "SELECT consumed_at IS NOT NULL FROM finance_tenant_challenges WHERE id_hash='challenge_hash'"
+).fetchone() == (1,)
+assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+try:
+    db.execute(
+        """INSERT INTO finance_sessions(id_hash,email,csrf_token,expires_at)
+           VALUES('unbound_session','owner@example.test','bad','2099-01-01T00:00:00Z')"""
+    )
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise AssertionError("Database accepted a session without an explicit tenant")
+try:
+    db.execute(
+        "UPDATE finance_sessions SET tenant_id='tenant_b' WHERE id_hash='bound_session'"
+    )
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise AssertionError("Database allowed an authenticated session to switch tenant")
+print("PASS: legacy sessions invalidated; new sessions require explicit tenant binding.")
+print("PASS: database rejects unbound sessions and tenant switching.")
+print("PASS: one-time workspace challenge schema and tenant foreign-key integrity.")
+

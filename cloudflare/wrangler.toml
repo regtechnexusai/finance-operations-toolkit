@@ -5,12 +5,15 @@
 # dedicated preview D1 database configured below.
 name = "finance-operations-api-preview"
 main = "src/worker.js"
+
+# Same-site API route: keeps authenticated browser cookies first-party to the product domain.
+routes = [{ pattern = "api-preview.regtechnexusai.com/*", zone_name = "regtechnexusai.com" }]
 compatibility_date = "2026-11-23"
 
 [vars]
 APP_ENV = "preview"
 FRONTEND_ORIGIN = "https://finance-preview.regtechnexusai.com"
-GOOGLE_REDIRECT_URI = "https://finance-operations-api-preview.regtechnexusai.workers.dev/auth/google/callback"
+GOOGLE_REDIRECT_URI = "https://api-preview.regtechnexusai.com/auth/google/callback"
 
 [[d1_databases]]
 binding = "DB"
@@ -23,7 +26,7 @@ migrations_dir = "migrations_preview"
 [previews.vars]
 APP_ENV = "preview"
 FRONTEND_ORIGIN = "https://finance-preview.regtechnexusai.com"
-GOOGLE_REDIRECT_URI = "https://finance-operations-api-preview.regtechnexusai.workers.dev/auth/google/callback"
+GOOGLE_REDIRECT_URI = "https://api-preview.regtechnexusai.com/auth/google/callback"
 
 [[previews.d1_databases]]
 binding = "DB"
