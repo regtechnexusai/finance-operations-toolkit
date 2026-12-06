@@ -105,6 +105,27 @@ assert db.execute(
 assert db.execute("SELECT COUNT(*) FROM finance_sessions WHERE id_hash='session_hash'").fetchone()[0] == 1
 assert db.execute("PRAGMA foreign_key_check").fetchall() == []
 
+# The same verified email must be able to hold separate memberships in two tenants.
+db.execute(
+    "INSERT INTO user_roles(email,tenant_id,role) VALUES(?,?,?)",
+    ("owner@example.test", "tenant_b", "finance"),
+)
+assert db.execute(
+    "SELECT COUNT(*) FROM user_roles WHERE lower(email)=lower(?)",
+    ("owner@example.test",),
+).fetchone()[0] == 2
+
+# The same email must not be duplicated within one tenant, regardless of case.
+try:
+    db.execute(
+        "INSERT INTO user_roles(email,tenant_id,role) VALUES(?,?,?)",
+        ("OWNER@example.test", "tenant_a", "readonly"),
+    )
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise AssertionError("Case-insensitive duplicate tenant membership was accepted")
+
 # The migrated role table must accept every Worker role and reject legacy "viewer".
 for role in ("owner", "admin", "finance", "reviewer", "readonly"):
     db.execute(
