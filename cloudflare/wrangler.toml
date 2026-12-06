@@ -10,7 +10,7 @@ compatibility_date = "2026-11-23"
 [vars]
 APP_ENV = "preview"
 FRONTEND_ORIGIN = "https://finance-preview.regtechnexusai.com"
-GOOGLE_REDIRECT_URI = "https://finance-operations-api-preview.regtechnexusai.workers.dev/auth/google/callback"
+GOOGLE_REDIRECT_URI = "https://api-preview.regtechnexusai.com/auth/google/callback"
 
 [[d1_databases]]
 binding = "DB"
@@ -23,7 +23,7 @@ migrations_dir = "migrations_preview"
 [previews.vars]
 APP_ENV = "preview"
 FRONTEND_ORIGIN = "https://finance-preview.regtechnexusai.com"
-GOOGLE_REDIRECT_URI = "https://finance-operations-api-preview.regtechnexusai.workers.dev/auth/google/callback"
+GOOGLE_REDIRECT_URI = "https://api-preview.regtechnexusai.com/auth/google/callback"
 
 [[previews.d1_databases]]
 binding = "DB"
