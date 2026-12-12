@@ -1,0 +1,53 @@
+name: FOT readiness regression (no deployment)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "cloudflare/**"
+      - "scripts/**"
+      - "tests/**"
+      - ".github/workflows/fot-readiness-ci.yml"
+  push:
+    branches:
+      - main
+      - "feat/fot-**"
+    paths:
+      - "cloudflare/**"
+      - "scripts/**"
+      - "tests/**"
+      - ".github/workflows/fot-readiness-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Worker syntax and API tests
+        working-directory: cloudflare
+        run: |
+          node --check src/worker.js
+          node --test tests/worker-api.test.mjs
+
+      - name: Python regression suite
+        run: |
+          python3 -m unittest discover -s tests -p "test_*.py" -v
+          python3 scripts/validate_mvp.py
+          python3 scripts/finance-candidate-sample-qa.py
+          python3 scripts/collections-priority-qa.py
+          python3 scripts/finance-schema-regression.py
+          python3 scripts/finance-preview-schema-regression.py
+
+      - name: Wrangler configuration parse (no network, no deploy)
+        run: |
+          npx --yes wrangler@4 deploy --dry-run --outdir /tmp/fot-worker-dry-run --config cloudflare/wrangler.toml

@@ -2,29 +2,12 @@ name: Deploy Finance Toolkit Preview Worker
 
 on:
   workflow_dispatch:
-  pull_request:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/deploy-finance-preview.yml"
-      - "cloudflare/**"
-      - "scripts/validate_mvp.py"
-      - "scripts/finance-candidate-sample-qa.py"
-      - "scripts/collections-priority-qa.py"
-      - "scripts/finance-schema-regression.py"
-      - "scripts/finance-preview-schema-regression.py"
-  push:
-    branches:
-      - main
-      - feat/finance-saas-tenant-schema
-    paths:
-      - ".github/workflows/deploy-finance-preview.yml"
-      - "cloudflare/**"
-      - "scripts/validate_mvp.py"
-      - "scripts/finance-candidate-sample-qa.py"
-      - "scripts/collections-priority-qa.py"
-      - "scripts/finance-schema-regression.py"
-      - "scripts/finance-preview-schema-regression.py"
+    inputs:
+      confirm_preview_deploy:
+        description: "Explicitly authorize migration and deployment to the isolated Preview environment"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -33,6 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy-preview:
+    if: ${{ inputs.confirm_preview_deploy == true }}
     runs-on: ubuntu-latest
     environment: preview
     steps:
